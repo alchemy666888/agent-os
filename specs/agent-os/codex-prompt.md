@@ -1,6 +1,6 @@
 # Codex implementation prompt: Agent OS V1.0
 
-Status: Draft
+Status: Approved
 
 ## Assignment
 
