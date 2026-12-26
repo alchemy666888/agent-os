@@ -77,7 +77,7 @@ Implementation notes:
 
 ### TASK-003 — Define dynamic skill selection and composition
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-002, REQ-F-003, REQ-F-006, REQ-F-007, REQ-F-008, REQ-F-009, REQ-F-010, REQ-NF-003, REQ-NF-005
 
@@ -100,7 +100,7 @@ Completion criteria:
 - The documented routes preserve specialist checks, avoid duplicate effort and never claim an unavailable skill ran. No registry or automatic installation is needed.
 
 Implementation notes:
-- None yet.
+- Walked the five unnamed requests in protocols/ROUTING.md against the approved design. Each has one specialist. Shortening stays direct, supplier research precedes gated planning, and unreadable inputs lead to disclosed comparison or a stopped audit. No live invocation or skill edits.
 
 ### TASK-004 — Protect private memory and project continuity
 
