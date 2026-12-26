@@ -4,7 +4,9 @@ Status: Approved
 
 ## Assignment
 
-Implement the approved Agent OS V1.0 specification in `specs/agent-os/` when the owner authorizes implementation. Deliver the eleven Markdown documents and carry out the approved verification and release tasks within the authority granted. The intended source of truth is the private GitHub repository `alchemy666888/agent-os`.
+Implement the approved Agent OS V1.0 specification in `specs/agent-os/` when the owner authorizes implementation. Deliver the eleven Markdown documents and carry out the approved verification and release tasks within the authority granted. The source of truth is the private GitHub repository `alchemy666888/agent-os`.
+
+Apply [ADR-0001](../../docs/adr/0001-rust-first-architecture.md) as architectural context only. Rust is the default for future executable components. For V1.0, leave the toolchain untouched, create no Cargo workspace or binaries and keep both host procedures usable with Markdown alone. Continue to use the approved manual conformance checks. Route any proposal for native tooling to separate planning.
 
 The owner approves this handoff separately from authorizing execution. During specification review, leave every implementation task pending. Repository creation, remote writes and publication each require applicable authority. Check existing authorizations before asking for a decision.
 

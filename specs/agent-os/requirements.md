@@ -2,9 +2,9 @@
 
 Status: Approved
 
-Target repository: `alchemy666888/agent-os` (private, greenfield; not yet created)  
+Source of truth: [alchemy666888/agent-os](https://github.com/alchemy666888/agent-os) (private)  
 Specification: `specs/agent-os/requirements.md`  
-Revision: 0.1 — 2026-12-24
+Revision: 0.2 — 2026-12-26
 
 ## Objective
 
@@ -100,14 +100,14 @@ V1.0 is designed around the user's personal workflows; team collaboration, multi
 ## Constraints
 
 - Name: Agent OS; repository slug: `agent-os`.
-- Target repository: `alchemy666888/agent-os`, private. The connected GitHub identity was verified during discovery; the repository did not return accessible metadata when checked, and it has not been created by the project.
+- Keep the canonical repository `alchemy666888/agent-os` private.
 - Specification location: `specs/agent-os/`.
 - Release V1.0 is the minimal document-based foundation; advanced orchestration infrastructure is deferred.
 - Initial compatibility targets: ChatGPT and Codex.
 - Existing custom skills must remain unchanged.
 - User authorization, platform constraints, and higher-priority safeguards apply regardless of framework policies.
 - Specifications are approval-gated in this order: requirements, design, tasks, implementation handoff.
-- This requirements draft must not trigger repository creation, plugin installation, configuration changes, or implementation.
+- Approval of these requirements grants no permission to create repositories, install plugins, change configuration or begin implementation.
 
 ## Confirmed assumptions
 
@@ -123,7 +123,7 @@ V1.0 is designed around the user's personal workflows; team collaboration, multi
 
 ## Dependencies
 
-- An authorized private GitHub repository at the confirmed destination must be established before it can serve as the canonical source.
+- Repository operations depend on authorized access to the confirmed private GitHub destination.
 - ChatGPT and Codex environments must be available for the required manual validation; access to particular tools or custom skills is conditional on each environment.
 - Existing custom skill instructions provide their own activation and workflow requirements when available.
 - For project continuity, the user or environment must provide authorized access to the relevant handoff or state.
@@ -226,8 +226,9 @@ These criteria specify expected behavior; they are not claims that V1.0 has alre
 | V1.0 platform compatibility | ChatGPT and Codex | Discovery question 11: user selected chatgpt-codex. |
 | V1.0 acceptance standard | Behavioral conformance | Discovery question 12: user selected conformance. |
 | Scope exclusions | All ten NOT-TO-DO exclusions accepted | Discovery question 13: user explicitly accepted all exclusions and requested requirements draft. |
-| Implementation boundary | Design and plan first; no code before approved specification | User's project initiation instruction and accepted NTD-010. |
+| Implementation boundary | Design and plan first. Implementation requires an approved specification and owner authorization. | User's project initiation instruction and accepted NTD-010. |
+| Future executable components | Rust is the default language for separately approved tooling. V1.0 remains usable from Markdown alone. | Owner decision on 26 December 2026, recorded in [ADR-0001](../../docs/adr/0001-rust-first-architecture.md). |
 
 ## Repository evidence
 
-Not applicable — greenfield project. The GitHub destination has been confirmed, but no repository content was available for inspection. This document is staged locally for review; the target repository and downstream specification files have not been created.
+On 26 December 2026, the private repository held all four approved specifications on `main` at [2b100cc](https://github.com/alchemy666888/agent-os/commit/2b100cc495219bee915f9dabd3bfbac02e808a63). This establishes the baseline before ADR-0001. Release conformance still requires the evidence specified above.

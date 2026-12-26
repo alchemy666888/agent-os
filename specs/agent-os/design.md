@@ -2,28 +2,28 @@
 
 Status: Approved
 
-**Review copy · 25 December 2026**  
+**Updated 26 December 2026**  
 [Approved requirements](requirements.md) · Target repository `alchemy666888/agent-os` · Private
 
 ## Design goals
 
 Agent OS delivers shared operating instructions through Markdown. A simple question should take one direct answer. A consequential task should expose the decision requiring approval, the work that can safely proceed and the evidence needed to call it complete.
 
-The eight design choices from discovery are a concise root document, platform-specific usage notes, project-local handoffs, dynamic skill discovery, progressive loading, risk-adaptive verification, tagged releases and a separate private memory directory. This draft proposes the detailed file boundaries, record fields and manual test procedure for review.
+The eight design choices from discovery are a concise root document, platform-specific usage notes, project-local handoffs, dynamic skill discovery, progressive loading, risk-adaptive verification, tagged releases and a separate private memory directory.
 
 ## Verified technical context
 
 | Path or source | Design consequence |
 |---|---|
-| `specs/agent-os/requirements.md` | Approved baseline with 28 requirements, 24 acceptance criteria and ten exclusions. The workspace contained only this project specification when inspected. |
+| `specs/agent-os/requirements.md` | Approved baseline with 28 requirements, 24 acceptance criteria and ten exclusions. |
 | [ChatGPT Projects](https://help.openai.com/en/articles/10169521-projects-in-chatgpt) | Project instructions and project sources provide a scoped way to make the selected release available. |
 | [Codex instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md) | The working directory, more specific instructions, overrides and size limits affect which guidance Codex receives. |
 | [OpenAI skill loading](https://learn.chatgpt.com/docs/build-skills) | Initial skill listings can omit descriptions. A name can identify a candidate, but its instructions determine whether it fits. |
 | Five existing skill definitions reviewed during discovery | Each owns its procedures and completion conditions. Availability must be checked in the active environment. |
 
-This is a greenfield specification. The paths below describe intended release content. No remote deployment, repository access, live conformance result or access to a personal directory is assumed.
+The private repository holds the specifications. The paths below describe intended release content. Verify access and conformance in the actual environment before claiming either.
 
-## Proposed architecture
+## V1.0 architecture
 
 The user selects a release. The platform adapter explains how to make its files available. The agent starts with the root document and follows links as the task requires.
 
@@ -39,6 +39,12 @@ Private preferences ──► active session ◄──► project HANDOFF.md
 ```
 
 The arrows describe decisions and permitted information flows. The framework runs no background service. A skill, preference or saved project note grants no permission by itself. An update to project state never publishes a framework change.
+
+### Boundary for future Rust tooling
+
+[ADR-0001](../../docs/adr/0001-rust-first-architecture.md) selects Rust for future executable components. The approved Markdown files remain authoritative for operating rules, permissions and evidence. ChatGPT and Codex can follow the same instructions without launching a process or connecting to a service.
+
+For example, a future local Rust command could check that protocol links resolve against a selected revision. It could report broken links, while the two host runs would still establish behavioral conformance. V1.0 has no executable component, build step or tool-specific interface.
 
 ## Components and responsibilities
 

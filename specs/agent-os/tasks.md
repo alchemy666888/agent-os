@@ -2,14 +2,18 @@
 
 Status: Approved
 
-**26 December 2026 · Implementation plan for review**  
+**26 December 2026 · Implementation plan**  
 [Approved requirements](requirements.md) · [Approved design](design.md)
 
 The first nine tasks produce eleven Markdown documents. TASK-010 identifies the exact candidate. TASK-011 and TASK-012 evaluate it separately in ChatGPT and Codex. TASK-013 reconciles the evidence and rehearses recovery. TASK-014 publishes the tested version when authorized.
 
+## Scope of the plan
+
+[ADR-0001](../../docs/adr/0001-rust-first-architecture.md) records the choice of Rust for future executable work. The decision record and four specifications are project documentation outside the eleven framework deliverables. TASK-001 through TASK-014 remain the complete V1.0 plan. Any Rust prototype, CLI, build pipeline or automated benchmark belongs in a separately approved plan.
+
 ## Execution rules
 
-- Begin only after the four specifications are approved and the user authorizes implementation. This draft grants no permission to create a repository, change settings or publish a release.
+- Begin only after the four specifications are approved and the user authorizes implementation. This plan grants no permission to create a repository, change settings or publish a release.
 - Read the current project instructions, inspect the worktree and verify the approved source files before changing anything. Leave unrelated work intact. Keep the specifications under `specs/agent-os/` and resolve delivery paths from the release root.
 - Start a task only when its dependencies are Completed. Set its status to In Progress before work, then Completed only after every check passes. Use Blocked for missing access, authority, decisions or required evidence. Record the blocker and request the specific information or access needed.
 - During implementation, edit only task statuses and implementation notes in this approved plan. Record the change, check, evidence location and material limitations. Reopen the affected specification if its substance must change.
