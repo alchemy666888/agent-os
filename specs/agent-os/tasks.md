@@ -24,7 +24,7 @@ The first nine tasks produce eleven Markdown documents. TASK-010 identifies the 
 
 ### TASK-001 — Define the shared operating rules
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-001, REQ-F-002, REQ-F-003, REQ-F-004, REQ-F-005, REQ-F-006, REQ-F-007, REQ-F-013, REQ-NF-003, REQ-NF-004, REQ-NF-005, REQ-NF-009
 
@@ -47,7 +47,7 @@ Completion criteria:
 - The rewrite requires no supporting file. The correction can be prepared, publication waits for authority and the root contains no specialist procedure.
 
 Implementation notes:
-- None yet.
+- Clean work at 8b1bc1d matched private main with four approved specs and ADR only. Reselect that revision to recover. Verified 28 requirements, nine components, 24 criteria and 14 ordered tasks. AGENTS.md walkthrough kept a rewrite direct and allowed correction preparation while withholding publication. No mandatory extra read or specialist procedure. Supporting links follow in TASK-002–006.
 
 ### TASK-002 — Separate principles, examples and evidence
 
