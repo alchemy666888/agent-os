@@ -51,7 +51,7 @@ Implementation notes:
 
 ### TASK-002 — Separate principles, examples and evidence
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-002, REQ-F-014, REQ-F-019, REQ-NF-003, REQ-NF-005
 
@@ -73,7 +73,7 @@ Completion criteria:
 - All six categories have a clear home. The examples remain usable without access to Copybook or a subscription.
 
 Implementation notes:
-- None yet.
+- Mapped six categories in knowledge/PRINCIPLES.md. Traced the fictional notice in knowledge/PATTERNS.md to Choose the work in AGENTS.md. Both original cases state evidence and limits without competing rules, copied prompts or external dependencies.
 
 ### TASK-003 — Define dynamic skill selection and composition
 
