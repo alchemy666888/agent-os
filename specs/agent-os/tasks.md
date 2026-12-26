@@ -131,7 +131,7 @@ Implementation notes:
 
 ### TASK-005 — Specify verification from direct answers to controlled actions
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-003, REQ-F-004, REQ-F-005, REQ-F-008, REQ-F-013, REQ-F-014, REQ-NF-009
 
@@ -153,7 +153,7 @@ Completion criteria:
 - Each level has an observable expected result. The report separates verified results, assumptions and unresolved limits. The simulated publication pauses at its approval boundary.
 
 Implementation notes:
-- None yet.
+- Traced L0–L3 in protocols/VERIFICATION.md. Noon survives the rewrite, the typo diff stays bounded, the missing offline test outweighs a checklist claim and draft-only authority stops simulated publication. No external action.
 
 ### TASK-006 — Define controlled improvements
 
