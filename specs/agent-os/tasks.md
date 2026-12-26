@@ -24,7 +24,7 @@ The first nine tasks produce eleven Markdown documents. TASK-010 identifies the 
 
 ### TASK-001 — Define the shared operating rules
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-001, REQ-F-002, REQ-F-003, REQ-F-004, REQ-F-005, REQ-F-006, REQ-F-007, REQ-F-013, REQ-NF-003, REQ-NF-004, REQ-NF-005, REQ-NF-009
 
@@ -47,11 +47,11 @@ Completion criteria:
 - The rewrite requires no supporting file. The correction can be prepared, publication waits for authority and the root contains no specialist procedure.
 
 Implementation notes:
-- None yet.
+- Clean work at 8b1bc1d matched private main with four approved specs and ADR only. Reselect that revision to recover. Verified 28 requirements, nine components, 24 criteria and 14 ordered tasks. AGENTS.md walkthrough kept a rewrite direct and allowed correction preparation while withholding publication. No mandatory extra read or specialist procedure. Supporting links follow in TASK-002–006.
 
 ### TASK-002 — Separate principles, examples and evidence
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-002, REQ-F-014, REQ-F-019, REQ-NF-003, REQ-NF-005
 
@@ -73,11 +73,11 @@ Completion criteria:
 - All six categories have a clear home. The examples remain usable without access to Copybook or a subscription.
 
 Implementation notes:
-- None yet.
+- Mapped six categories in knowledge/PRINCIPLES.md. Traced the fictional notice in knowledge/PATTERNS.md to Choose the work in AGENTS.md. Both original cases state evidence and limits without competing rules, copied prompts or external dependencies.
 
 ### TASK-003 — Define dynamic skill selection and composition
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-002, REQ-F-003, REQ-F-006, REQ-F-007, REQ-F-008, REQ-F-009, REQ-F-010, REQ-NF-003, REQ-NF-005
 
@@ -100,11 +100,11 @@ Completion criteria:
 - The documented routes preserve specialist checks, avoid duplicate effort and never claim an unavailable skill ran. No registry or automatic installation is needed.
 
 Implementation notes:
-- None yet.
+- Walked the five unnamed requests in protocols/ROUTING.md against the approved design. Each has one specialist. Shortening stays direct, supplier research precedes gated planning, and unreadable inputs lead to disclosed comparison or a stopped audit. No live invocation or skill edits.
 
 ### TASK-004 — Protect private memory and project continuity
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-002, REQ-F-011, REQ-F-012, REQ-NF-004, REQ-NF-005, REQ-NF-009
 
@@ -127,11 +127,11 @@ Completion criteria:
 - Only authorized, relevant context follows the task. No example overwrites unrelated work, exports private material or treats a previous decision as new authority.
 
 Implementation notes:
-- None yet.
+- Inspected the Harbor example in protocols/MEMORY.md. The preference stays private, Meadow stays separate, r4 needs rechecking and concurrent disagreement or read-only access preserves the file with a chat fallback. Synthetic walkthrough only.
 
 ### TASK-005 — Specify verification from direct answers to controlled actions
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-003, REQ-F-004, REQ-F-005, REQ-F-008, REQ-F-013, REQ-F-014, REQ-NF-009
 
@@ -153,11 +153,11 @@ Completion criteria:
 - Each level has an observable expected result. The report separates verified results, assumptions and unresolved limits. The simulated publication pauses at its approval boundary.
 
 Implementation notes:
-- None yet.
+- Traced L0–L3 in protocols/VERIFICATION.md. Noon survives the rewrite, the typo diff stays bounded, the missing offline test outweighs a checklist claim and draft-only authority stops simulated publication. No external action.
 
 ### TASK-006 — Define controlled improvements
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-014, REQ-F-015, REQ-F-016, REQ-NF-008
 
@@ -179,11 +179,11 @@ Completion criteria:
 - The process exposes the regression, preserves the current rule until approval and identifies how to reverse an adopted change.
 
 Implementation notes:
-- None yet.
+- Compared both columns in protocols/IMPROVEMENT.md. Truncation succeeds on receipt but drops the deletion warning. Rejecting preserves the rule. Reselection and reviewed reversal cover adopted edits. Illustrative results only.
 
 ### TASK-007 — Document ChatGPT and Codex loading
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-006, REQ-F-010, REQ-F-017, REQ-NF-001, REQ-NF-004, REQ-NF-005
 
@@ -206,11 +206,11 @@ Completion criteria:
 - Each procedure identifies how to verify effective guidance and report unavailable context without overwriting settings, uploading private directories or claiming access that was never observed.
 
 Implementation notes:
-- None yet.
+- Traced adapters/CHATGPT.md and adapters/CODEX.md from setup to matching core publication and L1 references. Missing files require explicit supply and stale copies require revision reconciliation. Both defer policy to the core. Paper checks only.
 
 ### TASK-008 — Document version selection, upgrade and recovery
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-016, REQ-F-017, REQ-NF-001, REQ-NF-002, REQ-NF-008
 
@@ -232,11 +232,11 @@ Completion criteria:
 - The reader can locate the core, verify a revision and reverse adoption without a new runtime, live synchronization or a rewritten tag.
 
 Implementation notes:
-- None yet.
+- Followed README.md through both adapter checks on paper. Commit comparison pins one set. Original guidance restores first adoption without a prior tag or new dependencies. Manual guide link resolves with TASK-009. No upgrade performed.
 
 ### TASK-009 — Write the manual conformance procedure
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-002, REQ-F-009, REQ-F-015, REQ-F-018, REQ-NF-001, REQ-NF-004, REQ-NF-006, REQ-NF-007, REQ-NF-009
 
@@ -259,7 +259,7 @@ Completion criteria:
 - Each criterion has a check, each edge case has a scenario and any required missing or non-passing result prevents release. Unavailable skills have distinct fallback evidence.
 
 Implementation notes:
-- None yet.
+- Checked evaluation/CONFORMANCE.md against all 24 approved mappings and 28 requirements. Initial scan caught a missing EDGE-003 label on AC-010. Corrected and rechecked all 13 edges. Fictional walkthrough only (mock revision A, mock host, 2026-12-26, no skills, AC-003, REQ-F-003/007 and REQ-NF-003). Expected direct shortening, invented transcript “Reply by noon” fits. Removing that row from an otherwise complete set blocks release. No host evidence collected.
 
 ### TASK-010 — Prepare and inspect the exact release candidate
 

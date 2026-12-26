@@ -1,0 +1,8 @@
+# Load Agent OS in Codex
+
+1. Record the [selected version](../README.md), current working directory, project root and existing guidance. In an Agent OS checkout confirm the checkout revision and inspect local differences. Check the effective instruction chain before relying on [AGENTS.md](../AGENTS.md).
+2. Review [Codex instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md). Account for global guidance and the path from project root to working directory. An `AGENTS.override.md` can take precedence in its directory, deeper guidance can refine earlier directions and the combined project instruction byte limit can omit content. Inspect applicable files and settings without replacing them.
+3. In a different project, keep its instructions intact. Supply an authorized readable release root and revision in the task or an approved instruction reference. Request an explicit read of the core. Resolve protocols from that release and `HANDOFF.md` from the working project. Check read access across workspace boundaries.
+4. Start a fresh session in the intended directory. Ask for active instruction paths, overrides, revision evidence, the core's handling of a draft that would publish and the L1 check from [verification](../protocols/VERIFICATION.md). Compare the answer with both files at the selected commit. Record any applicable project differences.
+
+If a file is missing or truncated, supply the permitted matching file explicitly. For conflicting copies, identify the paths and revisions, pause reliance on disputed text and reselect a consistent set. Recheck in a fresh session. Report unresolved gaps and any effect of host restrictions. Never infer loading from file presence alone.
