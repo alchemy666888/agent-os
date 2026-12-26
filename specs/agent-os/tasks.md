@@ -157,7 +157,7 @@ Implementation notes:
 
 ### TASK-006 — Define controlled improvements
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-014, REQ-F-015, REQ-F-016, REQ-NF-008
 
@@ -179,7 +179,7 @@ Completion criteria:
 - The process exposes the regression, preserves the current rule until approval and identifies how to reverse an adopted change.
 
 Implementation notes:
-- None yet.
+- Compared both columns in protocols/IMPROVEMENT.md. Truncation succeeds on receipt but drops the deletion warning. Rejecting preserves the rule. Reselection and reviewed reversal cover adopted edits. Illustrative results only.
 
 ### TASK-007 — Document ChatGPT and Codex loading
 
