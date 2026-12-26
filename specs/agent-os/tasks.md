@@ -183,7 +183,7 @@ Implementation notes:
 
 ### TASK-007 — Document ChatGPT and Codex loading
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-006, REQ-F-010, REQ-F-017, REQ-NF-001, REQ-NF-004, REQ-NF-005
 
@@ -206,7 +206,7 @@ Completion criteria:
 - Each procedure identifies how to verify effective guidance and report unavailable context without overwriting settings, uploading private directories or claiming access that was never observed.
 
 Implementation notes:
-- None yet.
+- Traced adapters/CHATGPT.md and adapters/CODEX.md from setup to matching core publication and L1 references. Missing files require explicit supply and stale copies require revision reconciliation. Both defer policy to the core. Paper checks only.
 
 ### TASK-008 — Document version selection, upgrade and recovery
 
