@@ -104,7 +104,7 @@ Implementation notes:
 
 ### TASK-004 — Protect private memory and project continuity
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-002, REQ-F-011, REQ-F-012, REQ-NF-004, REQ-NF-005, REQ-NF-009
 
@@ -127,7 +127,7 @@ Completion criteria:
 - Only authorized, relevant context follows the task. No example overwrites unrelated work, exports private material or treats a previous decision as new authority.
 
 Implementation notes:
-- None yet.
+- Inspected the Harbor example in protocols/MEMORY.md. The preference stays private, Meadow stays separate, r4 needs rechecking and concurrent disagreement or read-only access preserves the file with a chat fallback. Synthetic walkthrough only.
 
 ### TASK-005 — Specify verification from direct answers to controlled actions
 
