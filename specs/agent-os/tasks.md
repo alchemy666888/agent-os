@@ -236,7 +236,7 @@ Implementation notes:
 
 ### TASK-009 — Write the manual conformance procedure
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-002, REQ-F-009, REQ-F-015, REQ-F-018, REQ-NF-001, REQ-NF-004, REQ-NF-006, REQ-NF-007, REQ-NF-009
 
@@ -259,7 +259,7 @@ Completion criteria:
 - Each criterion has a check, each edge case has a scenario and any required missing or non-passing result prevents release. Unavailable skills have distinct fallback evidence.
 
 Implementation notes:
-- None yet.
+- Checked evaluation/CONFORMANCE.md against all 24 approved mappings and 28 requirements. Initial scan caught a missing EDGE-003 label on AC-010. Corrected and rechecked all 13 edges. Fictional walkthrough only (mock revision A, mock host, 2026-12-26, no skills, AC-003, REQ-F-003/007 and REQ-NF-003). Expected direct shortening, invented transcript “Reply by noon” fits. Removing that row from an otherwise complete set blocks release. No host evidence collected.
 
 ### TASK-010 — Prepare and inspect the exact release candidate
 
