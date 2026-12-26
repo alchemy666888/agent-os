@@ -210,7 +210,7 @@ Implementation notes:
 
 ### TASK-008 — Document version selection, upgrade and recovery
 
-Status: Pending
+Status: Completed
 
 Requirements: REQ-F-016, REQ-F-017, REQ-NF-001, REQ-NF-002, REQ-NF-008
 
@@ -232,7 +232,7 @@ Completion criteria:
 - The reader can locate the core, verify a revision and reverse adoption without a new runtime, live synchronization or a rewritten tag.
 
 Implementation notes:
-- None yet.
+- Followed README.md through both adapter checks on paper. Commit comparison pins one set. Original guidance restores first adoption without a prior tag or new dependencies. Manual guide link resolves with TASK-009. No upgrade performed.
 
 ### TASK-009 — Write the manual conformance procedure
 
