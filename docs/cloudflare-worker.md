@@ -31,7 +31,7 @@ The generated password is a random 256-bit credential represented by 64 lowercas
 
 ## Activate the backend
 
-In the connected Git build use branch **main**, repository root, no build command and deploy command **npx wrangler deploy**. Remove previous CLI asset flags. Confirm limiter namespaces 94301 and 94302 are unused by other limiters. After review and merge, confirm the build used the intended commit and root wrangler.jsonc. Keep Worker-first routing enabled for all assets.
+In the connected Git build use branch **main**, repository root, build command **npm test** and deploy command **npx wrangler deploy**. Remove previous CLI asset flags. Confirm limiter namespaces 94301 and 94302 are unused by other limiters. After review and merge, confirm the build used the intended commit and root wrangler.jsonc. Keep Worker-first routing enabled for all assets.
 
 1. In a private window visit the production URL. Expect the sign-in form. Direct requests to /app.js and /api/session should return 401. Check an incorrect password gives a generic error. Login allows approximately five attempts per minute per IP per Cloudflare location.
 2. Sign in with your username and generated password. Open /api/session and verify your username and an empty providers array. Choose Account → Sign out. Reload /api/session and confirm 401.
@@ -61,6 +61,8 @@ Choose a model supporting streaming text, max_tokens and the endpoint above. The
 
 ## Test and recover
 
-Run `node --test web/tests/*.test.mjs` with Node 22 or newer. Tests generate temporary signing keys and simulate upstream services. No paid calls, installs or production credentials are needed. Validate production login, routes, deployed bindings and each chosen provider separately.
+Workers Builds should install dependencies automatically from the root lockfile with development dependencies included. Use Node 24 as specified in `.node-version`. If the build image overrides it, set the build variable `NODE_VERSION` to `24`. Keep production credentials in Worker runtime secrets only.
+
+Run `npm ci` then `npm test` from the repository root to reproduce the build check. It checks browser script syntax, runs Node and Miniflare/workerd tests with synthetic credentials and intercepted provider calls, then validates packaging with Wrangler's dry run. No deployment or paid requests are needed. Verify the build log shows passing tests and a successful dry run before the separate deploy step. A failure stops this build before deployment. Fix the failing change on GitHub and rerun the build. This check runs after merge and does not cover manual deployments, browser interactions, live credentials or provider availability.
 
 To stop inference, remove provider secrets and confirm /api/session lists no providers. On suspected exposure revoke keys at the provider. For a bad deployment, restrict access first, restore the previous known-good Worker deployment, then revert the Git change through review. The old static pilot is public. Disable its routes before rollback if it must remain private.
