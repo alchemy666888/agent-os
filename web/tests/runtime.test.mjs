@@ -6,21 +6,17 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 
 const config = JSON.parse(await readFile('wrangler.jsonc', 'utf8'))
 const origin = 'https://workspace.invalid'
-const model = 'test-model'
-const providers = [
-  ['DeepSeek', 'DEEPSEEK', 'https://api.deepseek.com/chat/completions'],
-  ['Claude', 'ANTHROPIC', 'https://api.anthropic.com/v1/messages'],
-  ['xAI', 'XAI', 'https://api.x.ai/v1/chat/completions']
-]
+const model = 'deepseek-v4-flash'
+const deepseekURL = 'https://api.deepseek.com/chat/completions'
 
-test('workerd authenticates, streams from all adapters and blocks redirects', {timeout: 30000}, async t => {
+test('workerd authenticates, only permits DeepSeek models and blocks redirects', {timeout: 30000}, async t => {
   const password = randomBytes(32).toString('hex')
   const bindings = {
     AUTH_USERNAME: 'test',
     AUTH_PASSWORD_HASH: createHash('sha256').update(password).digest('hex'),
     SESSION_SECRET: randomBytes(32).toString('hex')
   }
-  for (const [, prefix] of providers) {
+  for (const prefix of ['DEEPSEEK','ANTHROPIC','XAI']) {
     bindings[prefix + '_MODEL'] = model
     bindings[prefix + '_API_KEY'] = 'dummy-' + prefix
   }
@@ -39,10 +35,8 @@ test('workerd authenticates, streams from all adapters and blocks redirects', {t
     async outboundService(request) {
       calls.push(request.url)
       if (redirect) return Response.redirect('https://elsewhere.invalid/', 307)
-      const events = new URL(request.url).hostname === 'api.anthropic.com'
-        ? [{type:'content_block_delta',delta:{type:'text_delta',text:'Hello'}},
-           {type:'message_delta',delta:{stop_reason:'end_turn'}},{type:'message_stop'}]
-        : [{choices:[{delta:{content:'Hello'},finish_reason:'stop'}]}, '[DONE]']
+      const events = [{choices:[{delta:{content:'Hello'},finish_reason:'stop'}]},
+        {choices:[],usage:{prompt_tokens:8,completion_tokens:2,prompt_cache_hit_tokens:3}}, '[DONE]']
       const body = events.map(event =>
         'data: ' + (typeof event === 'string' ? event : JSON.stringify(event)) + '\n\n').join('')
       return new Response(body, {headers:{'content-type':'text/event-stream'}})
@@ -50,10 +44,10 @@ test('workerd authenticates, streams from all adapters and blocks redirects', {t
   }))
   t.after(() => worker.dispose())
 
-  const chat = (provider, cookie = '') => worker.dispatchFetch(origin + '/api/chat', {
+  const chat = (provider, cookie = '', selected = model) => worker.dispatchFetch(origin + '/api/chat', {
     method: 'POST',
     headers: {origin, cookie, 'content-type':'application/json', 'x-agent-os':'reviewed'},
-    body: JSON.stringify({provider, model, prompt:'Hello'})
+    body: JSON.stringify({provider, model:selected, prompt:'Hello'})
   })
   assert.equal((await chat('DeepSeek')).status, 401)
   assert.equal(calls.length, 0)
@@ -64,16 +58,17 @@ test('workerd authenticates, streams from all adapters and blocks redirects', {t
   })
   assert.equal(login.status, 303)
   const cookie = login.headers.get('set-cookie').split(';')[0]
-  for (const [provider,, url] of providers) {
-    const response = await chat(provider, cookie)
-    assert.equal(response.status, 200, provider)
-    assert.equal(calls.at(-1), url)
+  for (const provider of ['xAI','Claude']) assert.equal((await chat(provider,cookie)).status,409)
+  assert.equal(calls.length,0)
+  for (const selected of [model,'deepseek-v4-pro']) {
+    const response = await chat('DeepSeek', cookie, selected)
+    assert.equal(response.status, 200, selected)
     const frames = (await response.text()).trim().split('\n').map(JSON.parse)
-    assert.deepEqual(frames, [{text:'Hello'}, {done:true, truncated:false}])
+    assert.deepEqual(frames, [{text:'Hello'}, {done:true, truncated:false, usage:{input:8,output:2,cached:3}}])
   }
   redirect = true
   const blocked = await chat('DeepSeek', cookie)
   assert.equal(blocked.status, 502)
   assert.equal(blocked.headers.get('location'), null)
-  assert.deepEqual(calls, [...providers.map(([, , url]) => url), providers[0][2]])
+  assert.deepEqual(calls, Array(3).fill(deepseekURL))
 })

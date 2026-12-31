@@ -45,7 +45,11 @@ function sunrise(){
 }
 window.addEventListener('resize',sunrise)
 const chats=[],keys=["AGENTS.md", "protocols/IMPROVEMENT.md", "protocols/MEMORY.md", "protocols/ROUTING.md", "protocols/VERIFICATION.md"],modal=$('modal'),content=$('content')
-let current,preferred='Claude',enter=false
+let current,preferred='',enter=false
+const rates=new Map()
+const labels=new Map([['deepseek-v4-flash','DeepSeek V4 Flash'],['deepseek-v4-pro','DeepSeek V4 Pro']])
+const modelLabel=id=>labels.get(id)||id
+const storageKey='agent-os.deepseek.preferences.v1'
 function node(tag,text,parent=content,cls=''){let n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n}
 function btn(text,fn,parent=content,cls=''){let n=node('button',text,parent,cls);n.type='button';n.onclick=fn;return n}
 function show(title,desc){$('heading').textContent=title;content.replaceChildren();if(desc)node('p',desc);if(!modal.open)modal.showModal()}
@@ -53,16 +57,56 @@ function close(){modal.close();document.body.classList.remove('open')}
 $('closeModal').onclick=close
 $('menu').onclick=()=>{document.body.classList.toggle(innerWidth<=780?'open':'fold');sunrise()}
 $('shade').onclick=close
-function fresh(){current={name:'New chat',provider:preferred,files:[keys[0]],messages:[],draft:''};select(current)}
-function select(c){current=c;close();$('prompt').value=c.draft;$('provider').value=c.provider;render();$('prompt').focus()}
+function fresh(){current={name:'New chat',provider:'DeepSeek',model:preferred,thinking:false,files:[keys[0]],messages:[],draft:''};select(current)}
+function select(c){current=c;close();$('prompt').value=c.draft;render();$('prompt').focus()}
 let account
-function modelFor(provider) {
- return account?.providers.find(p=>p.provider===provider)?.model
+function loadModels(){
+ const models=account.providers.filter(p=>p.provider==='DeepSeek')
+ if(!models.length)return
+ const picker=$('model')
+ picker.replaceChildren()
+ let prefs
+ try{prefs=JSON.parse(localStorage.getItem(storageKey))}catch{}
+ for(const {model} of models){
+  picker.add(new Option(modelLabel(model),model))
+  const values=prefs?.rates?.[model]
+  if(validRates(values))rates.set(model,values)
+ }
+ preferred=models.some(p=>p.model===prefs?.model)?prefs.model:models[0].model
+ current.model=preferred
+ picker.disabled=models.length<2
+}
+function validRates(values){
+ return Array.isArray(values)&&values.length===3&&values.every(n=>Number.isFinite(n)&&n>=0&&n<=1000000)
+}
+function estimate(m){
+ const u=m.usage, price=rates.get(m.model)
+ if(!u||!price)return
+ const [input,cached,output]=price
+ if(u.cached==null&&input!==cached)return
+ const hits=u.cached??0
+ return ((u.input-hits)*input+hits*cached+u.output*output)/1e6
+}
+function costText(value){
+ return value>0&&value<0.000001?'<$0.000001':'$'+value.toFixed(6)
+}
+function usageText(m){
+ if(!m.usage)return 'Usage unavailable'
+ const cost=estimate(m)
+ return m.usage.input+' in · '+m.usage.output+' out · '+(cost==null?'Cost unavailable':'Est. '+costText(cost))
+}
+function chatTotal(){
+ const turns=current.messages.filter(m=>m.model&&!m.pending)
+ if(!turns.length)return ''
+ const priced=turns.map(estimate).filter(Number.isFinite)
+ const tokens=turns.reduce((sum,m)=>sum+(m.usage?m.usage.input+m.usage.output:0),0)
+ if(!turns.some(m=>m.usage))return ''
+ return ' · '+tokens.toLocaleString()+' reported tokens'+(priced.length?' · Est. '+costText(priced.reduce((a,b)=>a+b,0))+(priced.length<turns.length?' (partial)':''):'')
 }
 function accountDetails(){
  if(!account) return show('Local mode','No authenticated API session is available. Only manual copy and paste is enabled. Export your chats before refreshing to sign in again.')
  show('Account',account.username)
- for(const o of $('provider').options) node('p',o.value+' · '+(modelFor(o.value)||'Manual only'))
+ node('p',account.providers.map(p=>modelLabel(p.model)).join(' · ')||'Manual only')
  node('p','Reloading or signing out clears tab history. Review may include earlier turns and private guidance. Sending a request can incur charges.')
  btn('Sign out',signOut,content,'primary')
 }
@@ -82,24 +126,31 @@ async function connect(){
   if(typeof session.username!=='string'||!Array.isArray(session.providers))return
   account=session
   $('local').textContent='Account'
-  if(session.providers.length){
-   const first=session.providers[0].provider
-   if(!current.messages.length&&!current.draft&&!modal.open&&!userSelected){
-    preferred=current.provider=$('provider').value=first
-   }
-  }
+  loadModels()
   describe()
  }catch{ /* A standalone static deployment retains manual mode. */ }
 }
+function selectedRoute(){
+ return account?.providers.find(p=>p.provider==='DeepSeek'&&p.model===current.model)
+}
 function describe(){
- const model=modelFor(current.provider)
- $('mode').textContent=model?'Ready · '+model+' · Review before sending':'Manual mode · Copy and paste only'
+ const route=selectedRoute()
+ $('model').value=current.model
+ $('thinking').hidden=!route?.thinkingSupported
+ $('thinking').setAttribute('aria-pressed',String(current.thinking))
+ $('mode').textContent=route?'Review before sending'+chatTotal():'Manual mode · Copy and paste only'
 }
 function turnStatus(m){
- if(m.pending)return 'Receiving…'
- if(m.failure)return m.failure
- if(m.model)return m.model+(m.truncated?' · Output limit reached':'')
- return m.reply?'Pasted reply':'Prompt prepared'
+ if(!m.model)return m.reply?'Pasted reply':'Prompt prepared'
+ const parts=[modelLabel(m.model)]
+ if(m.thinking)parts.push('Thinking')
+ if(m.pending)parts.push('Receiving…')
+ else if(m.failure)parts.push(m.failure)
+ else if(m.truncated)parts.push('Output limit reached')
+ return parts.join(' · ')
+}
+function requestBody(m,model){
+ return JSON.stringify({provider:m.provider,model,prompt:m.body,thinking:m.thinking})
 }
 async function transmit(c,m,model){
  const controller=new AbortController()
@@ -117,10 +168,11 @@ async function transmit(c,m,model){
   const response=await fetch('/api/chat',{
    method:'POST',redirect:'error',signal:controller.signal,
    headers:{'Content-Type':'application/json','X-Agent-OS':'reviewed'},
-   body:JSON.stringify({provider:m.provider,model,prompt:m.body})
+   body:requestBody(m,model)
   })
   if(!response.ok){
-   m.failure=({401:'Sign in again',403:'Access denied',409:'Model changed',413:'Prompt too long',429:'Rate limited',504:'Timed out'})[response.status]||'Service unavailable'
+   const detail=await response.json().catch(()=>null)
+   m.failure=typeof detail?.error==='string'?detail.error:({401:'Sign in again',403:'Access denied',409:'Model changed',413:'Prompt too long',429:'Rate limited',504:'Timed out'})[response.status]||'Service unavailable'
    return
   }
   if(!response.headers.get('content-type')?.startsWith('application/x-ndjson'))throw Error()
@@ -133,7 +185,8 @@ async function transmit(c,m,model){
    pending=lines.pop()
    for(const line of lines){
     const part=JSON.parse(line)
-    if(part.done){m.truncated=part.truncated;return}
+    if(part.done){m.truncated=part.truncated;m.usage=part.usage;return}
+    if(part.error){m.failure=part.error;return}
     if(typeof part.text!=='string')throw Error()
     m.reply+=part.text
     update()
@@ -146,7 +199,7 @@ async function transmit(c,m,model){
   if(c===current)render()
  }
 }
-let userSelected=false
+
 function render(){
  describe()
  const busy=current.messages.some(m=>m.pending)
@@ -163,7 +216,7 @@ function render(){
  for(let m of c.messages){
  node('div',m.text,history,'msg user')
  let line=node('div','',history,'row')
- node('span',m.provider+' · '+turnStatus(m),line,'tag')
+ node('span',m.model?turnStatus(m):m.provider+' · '+turnStatus(m),line,'tag')
  btn('View prompt',()=>review(m),line,'push')
  if(m.pending){
   btn('Stop',()=>m.pending?.abort(),line)
@@ -172,6 +225,7 @@ function render(){
   if(!m.model)btn(m.reply?'Edit reply':'Paste reply',()=>reply(m),line)
   if(m.failure)btn('Restore draft',()=>{if(!$('prompt').value){$('prompt').value=c.draft=m.text;$('prompt').focus()}else $('notice').textContent='Clear your draft first.'},line)
   if(m.reply)node('div',m.reply,history,'msg')
+  if(m.model&&!m.failure)node('small',usageText(m),history,'usage')
   if(m.failure)node('p','Reply incomplete. No automatic retry. If your session expired, export before refreshing.',history)
  }
  }
@@ -194,9 +248,12 @@ function review(saved){
  let c=current,text=c.draft.trim()
  if(!saved&&c.messages.some(m=>m.pending))return
  if(!saved&&!text)return $('prompt').focus()
- let m=saved||{text,provider:c.provider,reply:'',guided:!!docs[keys[0]],body:packet(c,text)}
- const model=!saved&&modelFor(m.provider)
- const delivery=model?'Send the full text below to '+m.provider+' ('+model+'). API charges may apply. ':'Manual copy only. '
+ let m=saved||{text,provider:c.provider,thinking:selectedRoute()?.thinkingSupported?c.thinking:undefined,reply:'',guided:!!docs[keys[0]],body:packet(c,text)}
+ const model=!saved&&selectedRoute()?.model
+ const mode=m.thinking==null?'':m.thinking?' · Thinking on':' · Thinking off'
+ let delivery='Manual copy only. '
+ if(saved&&m.model)delivery=m.model+mode+'. '
+ if(model)delivery='Send the full text below to '+model+mode+'. API charges may apply. '
  show('Review for '+m.provider,delivery+'Check prior turns before sharing. '+(m.guided?'Private guidance is included.':'No Agent OS guidance loaded.'))
  let t=node('textarea','');t.readOnly=true;t.value=m.body;t.setAttribute('aria-label','Prepared prompt')
  let row=node('div','',content,'row')
@@ -207,7 +264,7 @@ function review(saved){
    finish('')
    transmit(c,m,model)
   },row,'primary')
-  if(new TextEncoder().encode(JSON.stringify({provider:m.provider,model,prompt:m.body})).length>65536){
+  if(new TextEncoder().encode(requestBody(m,model)).length>65536){
    send.disabled=true
    node('p','Request exceeds 64 KiB. Shorten it or start a new chat.')
   }
@@ -231,14 +288,14 @@ $('prompt').oninput=e=>{current.draft=e.target.value}
 $('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&(enter||e.ctrlKey||e.metaKey)){e.preventDefault();review()}}
 $('fresh').onclick=fresh
 document.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!modal.open){e.preventDefault();fresh()}}
-$('provider').onchange=e=>{
- userSelected=true
- let p=e.target.value
- if(current.messages.length){
- e.target.value=current.provider
- show('Switch to '+p+'?','Start a separate chat. This chat and its draft stay in this tab. No conversation history will transfer.')
- btn('Start new chat',()=>{fresh();current.provider=p;$('provider').value=p;describe()},content,'primary')
- }else {current.provider=p;describe()}
+$('model').onchange=e=>{
+ current.model=e.target.value
+ current.thinking=false
+ describe()
+}
+$('thinking').onclick=()=>{
+ if(selectedRoute()?.thinkingSupported)current.thinking=!current.thinking
+ describe()
 }
 $('guidance').onclick=$('library').onclick=()=>{
  if(!docs[keys[0]])return loadPrivate()
@@ -261,11 +318,49 @@ $('find').onclick=()=>{
 }
 $('local').onclick=accountDetails
 $('settings').onclick=()=>{
- show('Preferences','Settings apply to this tab only.')
- node('label','Default provider for new chats')
- let s=$('provider').cloneNode(true);s.removeAttribute('id');s.value=preferred;content.append(s)
- let label=node('label',''),b=node('input','',label);b.type='checkbox';b.checked=enter;label.append('Review with Enter instead of ⌘/Ctrl + Enter')
- btn('Save preferences',()=>{userSelected=true;preferred=s.value;enter=b.checked;close()},content,'primary')
+ show('Preferences','The default model and optional prices are saved in this browser. Chats stay in this tab.')
+ const fields=new Map()
+ let picker
+ if(preferred){
+  const label=node('label','Default model for new chats')
+  picker=$('model').cloneNode(true)
+  picker.removeAttribute('id')
+  picker.setAttribute('aria-label','Default model for new chats')
+  picker.value=preferred
+  label.append(picker)
+  node('p','Optional USD prices per million tokens. Use your current DeepSeek rates. Changes recalculate estimates in this tab. Leave all three fields blank to clear a model’s prices.')
+  for(const option of picker.options){
+   node('strong',option.text)
+   const group=node('div','',content,'rates')
+   fields.set(option.value,['Input (miss)','Input (hit)','Output'].map((name,i)=>{
+    const label=node('label',name,group)
+    const input=node('input','',label)
+    input.type='number';input.min='0';input.max='1000000';input.step='any'
+    input.value=rates.get(option.value)?.[i]??''
+    return input
+   }))
+  }
+ }
+ let label=node('label',''),b=node('input','',label);b.type='checkbox';b.checked=enter;label.append('Review with Enter in this tab')
+ const error=node('p','');error.setAttribute('role','alert')
+ btn('Save preferences',()=>{
+  const prices={}
+  for(const [id,inputs] of fields){
+   if(inputs.every(i=>i.value===''&&!i.validity.badInput))continue
+   const values=inputs.map(i=>i.valueAsNumber)
+   if(!validRates(values)){error.textContent='Enter three valid rates for '+modelLabel(id)+' or clear the row.';return}
+   prices[id]=values
+  }
+  let warning=''
+  if(picker){
+   preferred=picker.value
+   rates.clear()
+   for(const [id,values] of Object.entries(prices))rates.set(id,values)
+   try{localStorage.setItem(storageKey,JSON.stringify({model:preferred,rates:prices}))}
+   catch{warning='Storage unavailable. Preferences apply to this tab only.'}
+  }
+  enter=b.checked;close();render();$('notice').textContent=warning
+ },content,'primary')
 }
 $('actions').onclick=()=>{
  let c=current
@@ -274,7 +369,11 @@ $('actions').onclick=()=>{
  let input=node('input','');input.value=c.name;input.maxLength=80;input.select()
  btn('Rename',()=>{if(input.value.trim()){c.name=input.value.trim();close();render()}})
  btn('Export Markdown',()=>{
- let body='# '+c.name+'\n\nAgent OS '+rev+'\n'+c.messages.map(m=>'\n## Request\n\n'+m.text+'\n\n## '+m.provider+' · '+turnStatus(m)+'\n\n'+(m.reply||'No reply recorded.')+'\n').join('')
+ const body='# '+c.name+'\n\nAgent OS '+rev+'\n'+c.messages.map(m=>{
+  const title=m.model?turnStatus(m):m.provider+' · '+turnStatus(m)
+  const usage=m.usage?'\n\n'+usageText(m):''
+  return '\n## Request\n\n'+m.text+'\n\n## '+title+'\n\n'+(m.reply||'No reply recorded.')+usage+'\n'
+ }).join('')
  let url=URL.createObjectURL(new Blob([body],{type:'text/markdown'})),a=document.createElement('a');a.href=url;a.download='agent-os-chat.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);close()
  })
  btn('Delete chat',()=>{show('Delete this chat?','This clears the chat from this session permanently.');btn('Delete permanently',()=>{for(const m of c.messages)m.pending?.abort();chats.splice(chats.indexOf(c),1);fresh()},content,'primary')})

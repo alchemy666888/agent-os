@@ -11,6 +11,18 @@
 #history .msg{overflow-wrap:anywhere}
 #local{max-width:135px}
 @media(max-width:390px){form .row{flex-wrap:wrap}#guidance{font-size:12px}}
+#model{max-width:100%;font-size:14px;padding:9px;border:1px solid var(--line)}
+#thinking{border:1px solid #d8d6cc;border-radius:20px;font-size:13px;padding:9px 12px;gap:7px}
+#thinking:before{content:"";border:1.5px solid currentColor;width:8px;height:8px;border-radius:50%}
+#thinking[aria-pressed=true]{background:#fff1e7;color:#a13812;border-color:#edb397}
+#thinking[aria-pressed=true]:before{background:var(--orange)}
+#thinking[hidden]{display:none}
+#compose .row{flex-wrap:wrap}
+#mode{line-height:1.5}
+.usage{display:block;color:#69675f;margin:6px 0 16px;font-variant-numeric:tabular-nums}
+.rates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:13px}
+.rates input{display:block;margin-top:6px;padding:8px}
+@media(max-width:620px){#model{margin-right:auto}#guidance{margin-right:12%}#compose .row{row-gap:8px}#mode{margin-top:6px}}
 </style>
 <body spellcheck="false">
 <div id=shade></div>
@@ -21,10 +33,11 @@
 <div class=bottom><button id=settings data-icon=gear>Preferences</button><small>Session only · da1bb25<br>Closing or refreshing clears chats.</small></div></aside>
 <main><header><button id=menu data-icon=panel aria-label="Toggle sidebar"></button><span class=desk style="color:#838077">Workspace　/</span><b id=title>New chat</b><button id=local class="status push">Local mode</button><button id=actions data-icon=more aria-label="Chat options"></button></header>
 <div id=center>
-<section id=hero><canvas id=art aria-hidden=true></canvas><h1>What’s on your mind?</h1><p>Write a request, choose a provider, and review your prompt.</p></section>
+<section id=hero><canvas id=art aria-hidden=true></canvas><h1>What’s on your mind?</h1><p>Write a request, choose a model, and review your prompt.</p></section>
 <div id=history></div>
 <form id=compose><textarea id=prompt aria-label="Message" placeholder="Ask anything or describe a task…" required maxlength=32000></textarea>
-<div class=row><select id=provider class=provider aria-label="Target provider"><option>Claude</option><option>xAI</option><option>DeepSeek</option></select>
+<div class=row><select id=model class=provider aria-label="DeepSeek model" disabled><option value="">DeepSeek</option></select>
+<button type=button id=thinking aria-pressed=false hidden>Thinking</button>
 <button type=button id=guidance data-icon=layers><span id=count></span></button>
 <button class="primary push" type=submit>Review <span aria-hidden=true>↑</span></button></div></form><small id=mode></small>
 <div id=notice role=status></div>

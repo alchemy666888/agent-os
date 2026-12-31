@@ -37,25 +37,21 @@ In the connected Git build use branch **main**, repository root, build command *
 2. Sign in with your username and generated password. Open /api/session and verify your username and an empty providers array. Choose Account → Sign out. Reload /api/session and confirm 401.
 3. Signed cookies are HTTPS-only, HttpOnly, SameSite Strict and scoped to the host. They expire after eight hours. Sign-out clears the current cookie. Other tabs can still display loaded data. Close them on shared machines. A copied cookie remains usable until expiry or secret rotation. Rotate SESSION_SECRET to invalidate all sessions. To reset a password, regenerate both secrets and replace both bindings. Keep the old values private until the new login works.
 
-## Enable one provider at a time
+## DeepSeek models
 
-First set spending and usage controls in the provider account. Add **both** corresponding secrets to the Worker and refresh after saving. Start with DeepSeek. Use exact model IDs available to your account with the listed streaming endpoint. Leave unused pairs unset. A model selector in manual mode does not call an API.
+Set spending controls in your DeepSeek account. Keep the production secrets `DEEPSEEK_API_KEY` and `DEEPSEEK_MODEL` with the model set to `deepseek-v4-flash`. Either V4 ID enables the Flash and Pro choices with the same key. Availability and pricing depend on your account. Check [DeepSeek model pricing](https://api-docs.deepseek.com/quick_start/pricing) before using Pro. A different valid configured ID appears alone without the Thinking control. With no credentials the composer supports manual copy and paste. The Worker ignores Claude and xAI credentials and rejects those destinations.
 
-| Provider | Secret key | Model ID secret | Endpoint |
-| --- | --- | --- | --- |
-| DeepSeek | DEEPSEEK_API_KEY | DEEPSEEK_MODEL | api.deepseek.com/chat/completions |
-| Anthropic Claude | ANTHROPIC_API_KEY | ANTHROPIC_MODEL | api.anthropic.com/v1/messages |
-| xAI | XAI_API_KEY | XAI_MODEL | api.x.ai/v1/chat/completions |
+Flash is the initial default. Choose a model and optionally enable Thinking before Review. The selected model receives the displayed text, including earlier successful turns and selected guidance. Changing models retains this chat's context and resets Thinking. Start a new chat for isolation. Only Send dispatches to `https://api.deepseek.com/chat/completions`. There is no automatic retry or fallback. Check the selected destination and any provider error before retrying.
 
-Choose a model supporting streaming text, max_tokens and the endpoint above. The adapters do not negotiate alternate APIs or unsupported model parameters. The Worker sends the exact reviewed prompt as one user message. It may include previous conversation text and the private guidance you selected. This differs from independent enforcement of the Markdown by the server. Use only content cleared for that provider. No automatic provider switching, external tools or persistent conversation storage.
+In **Preferences**, choose a default for new chats and optionally enter each model's USD rates per million tokens for cache misses, cache hits and output. These preferences persist locally on this browser after sign-out. The Enter shortcut stays in this tab. Chats and usage totals clear on reload. Estimates use the current local rates and provider-reported counts. Missing cache splits with unequal rates or missing usage leave costs unavailable. Partial totals exclude turns without estimates. Stopped or interrupted requests may still incur charges. Check the provider's billing records for actual spend.
 
-**Live check with authorized spend.** Use a fresh chat without private guidance and type “Reply with just the word ready”. Click Review and inspect the model, preview and destination. Only the explicit Send button should dispatch. Confirm streamed text, Stop, isolation when switching providers and the selected model on the answer. Check the provider usage record. Never load private guidance on an unverified deployment.
+**Live check with authorized spend.** Start a fresh chat without private guidance. Review a short synthetic prompt, confirm the destination, send once and check the reply and usage against provider records. Test Pro and Thinking only if available. Never load private guidance on an unverified deployment.
 
 ## API and limits
 
 - GET /api/session returns the authenticated username and enabled provider/model pairs. No secret values are returned.
-- POST /api/chat accepts JSON with exactly provider, model and prompt fields. The browser supplies its own Origin and an X-Agent-OS header with value reviewed. The header is a cross-origin guard. An authorized client can call the API directly. The Worker enforces identity, configured model, bounded inputs and rate limits.
-- Results are newline-separated JSON records with text fragments followed by a done and truncated record. A stream error or missing terminal record means incomplete output. Partial replies remain visible but failed turns are excluded from future prompts.
+- POST /api/chat accepts JSON with provider, model and prompt fields plus an optional boolean thinking field for V4. The browser supplies its own Origin and an X-Agent-OS header with value reviewed. The header is a cross-origin guard. An authorized client can call the API directly. The Worker enforces identity, configured model, bounded inputs and rate limits.
+- Results are newline-separated JSON records with text fragments followed by a completion record with done, truncated and optional usage counts. A stream error or missing terminal record means incomplete output. Partial replies remain visible but failed turns are excluded from future prompts.
 - Limits are 64 KiB total request body, 2,048 provider output tokens, 60-second upstream timeout and 10 requests per minute per Cloudflare location. The limiter is approximate. These controls cannot guarantee a monthly cost ceiling. Stop may not prevent provider charges already incurred.
 - No application logging of prompts or keys. Cloudflare and the provider have their own processing and retention policies. Treat exported transcripts as private.
 

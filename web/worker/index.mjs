@@ -42,9 +42,11 @@ async function chat(request, env, routes, send) {
   }
   if (!input || typeof input.prompt !== 'string' || !input.prompt.trim() ||
       typeof input.model !== 'string' || typeof input.provider !== 'string' ||
-      Object.keys(input).length !== 3) return fail(400, 'Expected provider, model and prompt.')
+      Object.keys(input).some(key => !['provider','model','prompt','thinking'].includes(key)) ||
+      ('thinking' in input && typeof input.thinking !== 'boolean')) return fail(400, 'Expected provider, model and prompt.')
   const route = routes.find(r => r.provider === input.provider && r.model === input.model)
   if (!route) return fail(409, 'Provider or model unavailable. Refresh after saving your work.')
+  if ('thinking' in input && !route.thinkingSupported) return fail(400, 'Thinking mode unavailable.')
   if (!env.CHAT_LIMIT) return fail(503, 'Request limiter unavailable.')
   const limit = await env.CHAT_LIMIT.limit({ key: 'agent-os-owner' })
   if (!limit.success) return fail(429, 'Request limit reached. Wait a minute.')
@@ -54,10 +56,21 @@ async function chat(request, env, routes, send) {
   request.signal.addEventListener('abort', cancel, { once: true })
   AbortSignal.timeout(60000).addEventListener('abort', cancel, { once: true })
   try {
-    const res = await send(upstream(route, input.prompt, controller.signal))
+    const res = await send(upstream(route, input.prompt, controller.signal, input.thinking))
     if (!res.ok || !res.body || !res.headers.get('content-type')?.startsWith('text/event-stream')) {
       cancel()
-      return res.status === 429 ? fail(429, 'Provider is busy. Try later.') : fail(502, 'Provider request failed.')
+      // Keep upstream bodies and headers private. Distinguish provider credentials from the login session.
+      const message = ({
+        400:'DeepSeek rejected the request. Check model settings and prompt length.',
+        401:'DeepSeek rejected the API key. Check the Worker secret.',
+        402:'DeepSeek reported insufficient API balance.',
+        403:'DeepSeek denied access. Check model permissions.',
+        404:'DeepSeek endpoint or model unavailable.',
+        422:'DeepSeek rejected the model parameters.',
+        429:'DeepSeek rate limit reached. Try later.',
+        503:'DeepSeek is busy. Try later.'
+      })[res.status]
+      return fail(res.status === 429 ? 429 : 502, message || 'Provider request failed.')
     }
     return new Response(chatStream(res.body, route, controller), {
       headers: { ...security, 'content-type': 'application/x-ndjson; charset=utf-8' }
@@ -67,7 +80,7 @@ async function chat(request, env, routes, send) {
   }
 }
 
-export function createWorker(send) {
+export function createWorker(send, enabled = ['DeepSeek']) {
   return {
     async fetch(request, env) {
       try {
@@ -81,10 +94,10 @@ export function createWorker(send) {
             return new Response(null, {status:303, headers:{...security, location:'/login'}})
           return fail(401, 'Sign in required.')
         }
-        if (pathname === '/api/chat') return await chat(request, env, configured(env), send)
+        if (pathname === '/api/chat') return await chat(request, env, configured(env, enabled), send)
         if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'Method not allowed.')
         if (pathname === '/api/session') {
-          return json({ username: env.AUTH_USERNAME, providers: configured(env).map(({ provider, model }) => ({ provider, model })) })
+          return json({ username: env.AUTH_USERNAME, providers: configured(env, enabled).map(({ provider, model, thinkingSupported }) => ({ provider, model, thinkingSupported })) })
         }
         if (!['/', '/index.html', '/app.js'].includes(pathname)) return fail(404, 'Not found.')
         const asset = await env.ASSETS.fetch(request)
