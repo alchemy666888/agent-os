@@ -1,6 +1,7 @@
 {
   "name": "agent-os-web",
   "private": true,
+  "type": "module",
   "scripts": {
     "test": "npm audit --include=dev --audit-level=high && node --check web/public/app.js && node --test web/tests/*.test.mjs && wrangler deploy --dry-run"
   },

@@ -1,5 +1,5 @@
 import { authenticated, authRoute, ready } from './auth.mjs'
-import { configured, upstream, chatStream } from './providers.mjs'
+import { canonicalModel, configured, upstream, chatStream } from './providers.mjs'
 
 const security = {
   'cache-control': 'private, no-store',
@@ -44,6 +44,7 @@ async function chat(request, env, routes, send) {
       typeof input.model !== 'string' || typeof input.provider !== 'string' ||
       Object.keys(input).some(key => !['provider','model','prompt','thinking'].includes(key)) ||
       ('thinking' in input && typeof input.thinking !== 'boolean')) return fail(400, 'Expected provider, model and prompt.')
+  if (input.provider === 'DeepSeek') input.model = canonicalModel(input.model)
   const route = routes.find(r => r.provider === input.provider && r.model === input.model)
   if (!route) return fail(409, 'Provider or model unavailable. Refresh after saving your work.')
   if ('thinking' in input && !route.thinkingSupported) return fail(400, 'Thinking mode unavailable.')
@@ -99,7 +100,7 @@ export function createWorker(send, enabled = ['DeepSeek']) {
         if (pathname === '/api/session') {
           return json({ username: env.AUTH_USERNAME, providers: configured(env, enabled).map(({ provider, model, thinkingSupported }) => ({ provider, model, thinkingSupported })) })
         }
-        if (!['/', '/index.html', '/app.js'].includes(pathname)) return fail(404, 'Not found.')
+        if (!['/', '/index.html', '/app.js', '/pricing.js'].includes(pathname)) return fail(404, 'Not found.')
         const asset = await env.ASSETS.fetch(request)
         const response = new Response(asset.body, asset)
         for (const [k, v] of Object.entries(security)) response.headers.set(k, v)
