@@ -26,12 +26,12 @@ function stream(events) {
     start(c) {for(const b of bytes)c.enqueue(new Uint8Array([b]));c.close()}
   }),{headers:{'content-type':'text/event-stream'}})
 }
-function setup(mock=()=>stream(ok)) {
+function setup(mock=()=>stream(ok),enabled) {
   const calls = []
   const worker = createWorker(async req=>{
     calls.push(req)
     return mock(req)
-  })
+  },enabled)
   const env = {
     ...auth,
     DEEPSEEK_API_KEY:'secret-value', DEEPSEEK_MODEL:model,
@@ -130,7 +130,7 @@ test('origin, media type, limits and fixed route validated before dispatch',asyn
 
 test('OpenAI-compatible streams split across bytes preserve Unicode and exclude private deltas',async()=>{
   for(const [provider,host] of [['DeepSeek','api.deepseek.com'],['xAI','api.x.ai']]){
-    const {post,calls,env}=setup()
+    const {post,calls,env}=setup(undefined,[provider])
     env.XAI_MODEL=model
     env.XAI_API_KEY='secret-value'
     const response=await post({...payload,provider})
@@ -147,7 +147,7 @@ test('OpenAI-compatible streams split across bytes preserve Unicode and exclude 
 test('Claude adapter maps text and truncation with its own credential',async()=>{
   const {post,calls,env}=setup(()=>stream([
     {type:'content_block_delta',delta:{type:'text_delta',text:'Answer'}},
-    {type:'message_delta',delta:{stop_reason:'max_tokens'}},{type:'message_stop'}]))
+    {type:'message_delta',delta:{stop_reason:'max_tokens'}},{type:'message_stop'}]),['Claude'])
   env.ANTHROPIC_MODEL=model
   env.ANTHROPIC_API_KEY='claude-key'
   const res=await post({...payload,provider:'Claude'})
@@ -198,4 +198,60 @@ test('configuration sends every asset through authentication and keeps private f
   assert.equal(cfg.ratelimits[1].name,'LOGIN_LIMIT')
   assert.equal(cfg.ratelimits[0].name,'CHAT_LIMIT')
   assert.deepEqual((await fs.readdir(new URL('../public/',import.meta.url))).sort(),['_headers','app.js','index.html'])
+})
+
+test('V4 choices, thinking toggle, usage request and allowlist are server-controlled',async()=>{
+  const {post,get,env,calls}=setup()
+  const flash='deepseek-v4-flash',pro='deepseek-v4-pro'
+  assert.equal((await post({...payload,thinking:true})).status,400)
+  env.DEEPSEEK_MODEL=flash
+  env.XAI_MODEL=model
+  env.XAI_API_KEY='dormant'
+  assert.deepEqual((await (await get('/api/session')).json()).providers,
+    [flash,pro].map(model=>({provider:'DeepSeek',model,thinkingSupported:true})))
+  assert.equal((await post({...payload,model:pro,thinking:'enabled'})).status,400)
+  assert.equal((await post({...payload,model:'unlisted'})).status,409)
+  assert.equal(calls.length,0)
+  for(const thinking of [true,false,undefined]){
+    const res=await post({...payload,model:pro,thinking})
+    assert.equal(res.status,200)
+    await res.text()
+    const body=await calls.at(-1).json()
+    assert.equal(body.model,pro)
+    assert.equal(body.stream_options.include_usage,true)
+    assert.deepEqual(body.thinking,thinking===undefined?undefined:{type:thinking?'enabled':'disabled'})
+  }
+})
+
+test('DeepSeek errors identify the cause without exposing provider response data',async()=>{
+  for(const [status,pattern] of [[401,/API key/],[402,/balance/],[403,/permissions/],[429,/rate limit/]]){
+    const {post}=setup(()=>new Response('private details',{status}))
+    const res=await post()
+    assert.equal(res.status,status===429?429:502)
+    const message=(await res.json()).error
+    assert.match(message,pattern)
+    assert.doesNotMatch(message,/private details/)
+  }
+})
+
+test('usage accepts only valid counts and drops private fields',async()=>{
+  for(const [usage,expected] of [
+    [{prompt_tokens:10,completion_tokens:3,prompt_cache_hit_tokens:11},{input:10,output:3}],
+    [{prompt_tokens:10,completion_tokens:3,prompt_tokens_details:{cached_tokens:4},private:'hidden'},{input:10,output:3,cached:4}],
+    [{prompt_tokens:-1,completion_tokens:2},undefined]
+  ]){
+    const {post}=setup(()=>stream([ok[1],{choices:[],usage},'[DONE]']))
+    const frames=(await (await post()).text()).trim().split('\n').map(JSON.parse)
+    assert.deepEqual(frames.at(-1).usage,expected)
+  }
+})
+
+test('thinking-only truncation produces a safe error and no reasoning text',async()=>{
+  const {post}=setup(()=>stream([
+    {choices:[{delta:{reasoning_content:'hidden'},finish_reason:'length'}]}, '[DONE]'
+  ]))
+  const res=await post()
+  const body=await res.text()
+  assert.match(body,/Output limit reached/)
+  assert.doesNotMatch(body,/hidden/)
 })

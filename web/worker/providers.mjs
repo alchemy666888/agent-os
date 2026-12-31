@@ -5,15 +5,31 @@ const routes = [
   ['xAI', 'XAI', 'https://api.x.ai/v1/chat/completions']
 ]
 
-export function configured(env) {
+const flash = 'deepseek-v4-flash'
+const pro = 'deepseek-v4-pro'
+const v4 = new Set([flash, pro])
+
+export function configured(env, enabled = ['DeepSeek']) {
   return routes.flatMap(([provider, prefix, url]) => {
+    if (!enabled.includes(provider)) return []
     const key = env[prefix + '_API_KEY']?.trim()
     const model = env[prefix + '_MODEL']?.trim()
-    return key && model && /^[a-zA-Z0-9._:-]{1,128}$/.test(model) ? [{ provider, url, key, model }] : []
+    if (!key || !model || !/^[a-zA-Z0-9._:-]{1,128}$/.test(model)) return []
+    if (provider !== 'DeepSeek' || !v4.has(model)) return [{ provider, url, key, model }]
+    return [flash, pro].map(id => ({ provider, url, key, model:id, thinkingSupported:true }))
   })
 }
 
-export function upstream(route, prompt, signal) {
+function usageSummary(usage) {
+  const valid = n => Number.isSafeInteger(n) && n >= 0
+  if (!valid(usage?.prompt_tokens) || !valid(usage.completion_tokens)) return
+  const summary = {input:usage.prompt_tokens, output:usage.completion_tokens}
+  const cached = usage.prompt_cache_hit_tokens ?? usage.prompt_tokens_details?.cached_tokens
+  if (valid(cached) && cached <= summary.input) summary.cached = cached
+  return summary
+}
+
+export function upstream(route, prompt, signal, thinking) {
   const headers = { 'content-type': 'application/json', accept: 'text/event-stream' }
   if (route.provider === 'Claude') {
     headers['anthropic-version'] = '2023-06-01'
@@ -26,6 +42,9 @@ export function upstream(route, prompt, signal) {
     method: 'POST', headers, signal, redirect: 'manual',
     body: JSON.stringify({
       model: route.model, stream: true, max_tokens: 2048,
+      ...(route.provider === 'DeepSeek' && {stream_options:{include_usage:true}}),
+      ...(route.thinkingSupported && typeof thinking === 'boolean' &&
+        {thinking:{type:thinking ? 'enabled' : 'disabled'}}),
       messages: [{ role: 'user', content: prompt }]
     })
   })
@@ -34,7 +53,7 @@ export function upstream(route, prompt, signal) {
 // Only forward visible text. In particular, never proxy raw errors or reasoning deltas.
 async function* events(reader, claude) {
   const decoder = new TextDecoder()
-  let pending = '', output = 0, total = 0, reason
+  let pending = '', output = 0, total = 0, reason, usage
   while (true) {
     const { done, value } = await reader.read()
     if (done) throw new Error('Incomplete stream')
@@ -50,12 +69,17 @@ async function* events(reader, claude) {
       const event = !claude && data.trim() === '[DONE]' ? null : JSON.parse(data)
       if (event === null && claude) throw new Error('Unexpected event')
       if (event === null || (claude && event.type === 'message_stop')) {
+        if (!output && reason === 'length') {
+          yield { error: 'Output limit reached before an answer. Try a shorter request or turn off Thinking.' }
+          return
+        }
         if (!output || !['stop', 'end_turn', 'stop_sequence', 'length', 'max_tokens'].includes(reason))
           throw new Error('Incomplete response')
-        yield { done: true, truncated: ['length', 'max_tokens'].includes(reason) }
+        yield { done: true, usage, truncated: ['length', 'max_tokens'].includes(reason) }
         return
       }
       if (event.error || event.type === 'error') throw new Error('Provider error')
+      usage = usageSummary(event.usage) ?? usage
       const choice = event.choices?.[0]
       reason = (claude ? event.delta?.stop_reason : choice?.finish_reason) ?? reason
       const text = claude ? (event.delta?.type === 'text_delta' ? event.delta.text : '') : choice?.delta?.content
