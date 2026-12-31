@@ -21,8 +21,9 @@ export function upstream(route, prompt, signal) {
   } else {
     headers.authorization = 'Bearer ' + route.key
   }
+  // Workers supports manual and follow. Keep credentials on the configured host.
   return new Request(route.url, {
-    method: 'POST', headers, signal, redirect: 'error',
+    method: 'POST', headers, signal, redirect: 'manual',
     body: JSON.stringify({
       model: route.model, stream: true, max_tokens: 2048,
       messages: [{ role: 'user', content: prompt }]

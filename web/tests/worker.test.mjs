@@ -139,7 +139,7 @@ test('OpenAI-compatible streams split across bytes preserve Unicode and exclude 
     assert.equal(calls.length,1)
     assert.equal(new URL(calls[0].url).hostname,host)
     assert.equal(calls[0].headers.get('authorization'),'Bearer secret-value')
-    assert.equal(calls[0].redirect,'error')
+    assert.equal(calls[0].redirect,'manual')
     assert.deepEqual((await calls[0].json()).messages,[{role:'user',content:payload.prompt}])
   }
 })
@@ -154,6 +154,16 @@ test('Claude adapter maps text and truncation with its own credential',async()=>
   assert.deepEqual((await res.text()).trim().split('\n').map(JSON.parse),[{text:'Answer'},{done:true,truncated:true}])
   assert.equal(calls[0].headers.get('x-api-key'),'claude-key')
   assert.equal(calls[0].url,'https://api.anthropic.com/v1/messages')
+})
+
+test('provider redirects fail without forwarding credentials or exposing the destination',async()=>{
+  const {post,calls}=setup(()=>Response.redirect('https://other.invalid/private',307))
+  const res=await post()
+  assert.equal(calls.length,1)
+  assert.equal(calls[0].redirect,'manual')
+  assert.equal(res.status,502)
+  assert.equal(res.headers.get('location'),null)
+  assert.deepEqual(await res.json(),{error:'Provider request failed.'})
 })
 
 test('redacts upstream failures, never retries and marks interrupted streams',async()=>{
