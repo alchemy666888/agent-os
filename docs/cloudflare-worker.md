@@ -4,25 +4,38 @@ Use **Workers & Pages → agent-os** for this Git-connected Worker. This replace
 
 ## Before merging
 
-1. Keep a separate Cloudflare dashboard session available for recovery. Record the working deployment ID and current build settings. Disable previews and unrelated build branches. Review the [runtime decision](adr/0002-worker-adapter.md).
-2. Protect the exact production hostname with Cloudflare Access. For the workers.dev URL use the Worker’s Domains or Domains & Routes settings to enable Cloudflare Access. Configure the resulting self-hosted application in Zero Trust. For a custom domain create a self-hosted application for the full hostname, covering all paths including /api. Use one Access application and one hostname for this pilot. Disable unused routes and alternate URLs.
-3. Add an Allow policy restricted to your exact email. Enable the identity provider you use, such as one-time PIN. Remove broader Allow or Bypass policies. Use a short session duration. Test in a private window that anonymous visitors see login, the owner succeeds and another account cannot enter. Email delivery, session cookies and login are handled by Access.
-4. In Zero Trust copy the team domain and the application's **Application Audience (AUD) Tag**. The team domain ends in .cloudflareaccess.com. The AUD is different from the account ID, Worker version and Git commit.
-5. Under your production Worker’s **Settings → Variables and Secrets**, add the following as **Secret** bindings before merging. Dashboard secrets persist across ordinary code deployments. Do not paste secrets in a Git commit, chat, browser code or build log. Save or deploy secret changes according to the dashboard. Use production bindings only.
+1. Keep the Cloudflare dashboard open for recovery and record the working deployment ID and build settings. Disable preview URLs and unrelated build branches. Use a single production hostname over HTTPS. No Zero Trust organization or database is required. Review the [runtime decision](adr/0002-worker-adapter.md).
+2. Generate a unique password and independent signing secret locally in a private Mac Terminal window. Save the password in a password manager. Anyone who sees this output can sign in. Do not share it in chat, screenshots, Git, build settings or logs. Close and clear the terminal afterward.
 
-| Secret name | Required value |
+```bash
+(
+  set -euo pipefail
+  password=$(openssl rand -hex 32)
+  hash=$(printf '%s' "$password" | openssl dgst -sha256 | awk '{print $NF}')
+  printf 'Login password (save privately)  %s\n' "$password"
+  printf 'AUTH_PASSWORD_HASH  %s\n' "$hash"
+  printf 'SESSION_SECRET  '
+  openssl rand -hex 32
+)
+```
+
+3. In **Workers & Pages → agent-os → Settings → Variables and Secrets**, add the three **Secret** bindings below for production. Save the changes. Keep provider keys unset until you verify login and logout.
+
+| Worker secret | Value |
 | --- | --- |
-| ACCESS_TEAM_DOMAIN | Team hostname alone, for example myteam.cloudflareaccess.com, with no scheme or slash |
-| ACCESS_AUD | Exact Access application audience tag |
-| OWNER_EMAIL | Single email address returned by your identity provider |
+| AUTH_USERNAME | A case-sensitive username of 1–128 ASCII letters, digits or characters from `_.@+-` |
+| AUTH_PASSWORD_HASH | The generated SHA-256 digest in lowercase hex. Keep the actual password in your password manager only. |
+| SESSION_SECRET | The independently generated 64-character lowercase hex signing key |
 
-Missing configuration or inaccessible signing keys returns 503. A missing or expired assertion returns 401. A valid assertion for a different email returns 403. If the dashboard cannot protect the default hostname, use an Access-protected custom domain and disable the default hostname before proceeding.
+The generated password is a random 256-bit credential represented by 64 lowercase hex characters. The Worker hashes this exact string without a trailing newline. Use only this generator or an equivalent secure random generator. A fast digest is unsuitable for human-chosen passwords. Missing or invalid configuration returns 503.
 
 ## Activate the backend
 
-In the connected Git build use branch **main**, repository root, no build command, and deploy command **npx wrangler deploy**. Remove the previous CLI asset flags. The root wrangler.jsonc supplies the entry point, Worker-first asset binding, preview policy and per-location rate limiter. Check namespace 94301 is unique to this limiter in your account. Review and merge only after preparing Access and agreeing to the runtime choice. Confirm that the build uses the intended merge commit.
+In the connected Git build use branch **main**, repository root, no build command and deploy command **npx wrangler deploy**. Remove previous CLI asset flags. Confirm limiter namespaces 94301 and 94302 are unused by other limiters. After review and merge, confirm the build used the intended commit and root wrangler.jsonc. Keep Worker-first routing enabled for all assets.
 
-Initially omit provider credentials. After login open /api/session. Expect the authenticated address and an empty providers list. Check / and /app.js also require authentication. Make sure Sign out clears Access and a fresh anonymous visit prompts for login. Other open tabs may still display their in-memory content. Close them on shared machines.
+1. In a private window visit the production URL. Expect the sign-in form. Direct requests to /app.js and /api/session should return 401. Check an incorrect password gives a generic error. Login allows approximately five attempts per minute per IP per Cloudflare location.
+2. Sign in with your username and generated password. Open /api/session and verify your username and an empty providers array. Choose Account → Sign out. Reload /api/session and confirm 401.
+3. Signed cookies are HTTPS-only, HttpOnly, SameSite Strict and scoped to the host. They expire after eight hours. Sign-out clears the current cookie. Other tabs can still display loaded data. Close them on shared machines. A copied cookie remains usable until expiry or secret rotation. Rotate SESSION_SECRET to invalidate all sessions. To reset a password, regenerate both secrets and replace both bindings. Keep the old values private until the new login works.
 
 ## Enable one provider at a time
 
@@ -40,7 +53,7 @@ Choose a model supporting streaming text, max_tokens and the endpoint above. The
 
 ## API and limits
 
-- GET /api/session returns the verified email and enabled provider/model pairs. No secret values are returned.
+- GET /api/session returns the authenticated username and enabled provider/model pairs. No secret values are returned.
 - POST /api/chat accepts JSON with exactly provider, model and prompt fields. The browser supplies its own Origin and an X-Agent-OS header with value reviewed. The header is a cross-origin guard. An authorized client can call the API directly. The Worker enforces identity, configured model, bounded inputs and rate limits.
 - Results are newline-separated JSON records with text fragments followed by a done and truncated record. A stream error or missing terminal record means incomplete output. Partial replies remain visible but failed turns are excluded from future prompts.
 - Limits are 64 KiB total request body, 2,048 provider output tokens, 60-second upstream timeout and 10 requests per minute per Cloudflare location. The limiter is approximate. These controls cannot guarantee a monthly cost ceiling. Stop may not prevent provider charges already incurred.
@@ -48,6 +61,6 @@ Choose a model supporting streaming text, max_tokens and the endpoint above. The
 
 ## Test and recover
 
-Run `node --test web/tests/*.test.mjs` with Node 22 or newer. Tests generate temporary signing keys and simulate upstream services. No paid calls, installs or production credentials are needed. Validate real Access, routes, deployed bindings and each chosen provider separately.
+Run `node --test web/tests/*.test.mjs` with Node 22 or newer. Tests generate temporary signing keys and simulate upstream services. No paid calls, installs or production credentials are needed. Validate production login, routes, deployed bindings and each chosen provider separately.
 
-To stop inference, remove provider secrets and confirm /api/session lists no providers. On suspected exposure revoke keys at the provider. For a bad deployment, restrict access first, restore the previous known-good Worker deployment, then revert the Git change through review. Keep Access enabled on rollback because the static pilot alone does not check identity. Never weaken authentication to debug a failed assertion.
+To stop inference, remove provider secrets and confirm /api/session lists no providers. On suspected exposure revoke keys at the provider. For a bad deployment, restrict access first, restore the previous known-good Worker deployment, then revert the Git change through review. The old static pilot is public. Disable its routes before rollback if it must remain private.

@@ -61,17 +61,25 @@ function modelFor(provider) {
 }
 function accountDetails(){
  if(!account) return show('Local mode','No authenticated API session is available. Only manual copy and paste is enabled. Export your chats before refreshing to sign in again.')
- show('Account',account.email)
+ show('Account',account.username)
  for(const o of $('provider').options) node('p',o.value+' · '+(modelFor(o.value)||'Manual only'))
  node('p','Reloading or signing out clears tab history. Review may include earlier turns and private guidance. Sending a request can incur charges.')
- btn('Sign out',()=>location.replace('/cdn-cgi/access/logout'),content,'primary')
+ btn('Sign out',signOut,content,'primary')
 }
+async function signOut(){
+ try{
+  const response=await fetch('/api/logout',{method:'POST',redirect:'error'})
+  if(response.status===204){location.replace('/login');return}
+ }catch{}
+ node('p','Sign out failed. Please try again or clear site cookies.')
+}
+window.addEventListener('pageshow',event=>{if(event.persisted&&account)location.reload()})
 async function connect(){
  try{
   const response=await fetch('/api/session',{redirect:'error',cache:'no-store'})
   if(!response.ok)return
   const session=await response.json()
-  if(typeof session.email!=='string'||!Array.isArray(session.providers))return
+  if(typeof session.username!=='string'||!Array.isArray(session.providers))return
   account=session
   $('local').textContent='Account'
   if(session.providers.length){

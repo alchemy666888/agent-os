@@ -3,24 +3,19 @@ import assert from 'node:assert/strict'
 import { createWorker } from '../worker/index.mjs'
 
 const origin = 'https://example.invalid'
-const team = 'example.cloudflareaccess.com'
-const owner = 'owner@example.invalid'
-const aud = 'test-audience'
+import {createHash, randomBytes} from 'node:crypto'
+const owner = 'pilot'
 const model = 'test-model'
-const algorithm = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
-const pair = await crypto.subtle.generateKey({
-  ...algorithm, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1])
-}, true, ['sign','verify'])
-const jwk = { ...await crypto.subtle.exportKey('jwk', pair.publicKey), kid: 'test' }
-const now = Math.floor(Date.now()/1000)
-const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url')
-async function sign(claims={}, head={}) {
-  const message = encode({ kid: 'test', alg: 'RS256', ...head }) + '.' +
-    encode({ iss: 'https://' + team, aud: [aud], exp: now+300, sub:'owner', email:owner, ...claims })
-  const sig = await crypto.subtle.sign(algorithm, pair.privateKey, Buffer.from(message))
-  return message + '.' + Buffer.from(sig).toString('base64url')
+const password = randomBytes(32).toString('hex')
+const auth = {
+  AUTH_USERNAME:owner, AUTH_PASSWORD_HASH:createHash('sha256').update(password).digest('hex'),
+  SESSION_SECRET:randomBytes(32).toString('hex'), LOGIN_LIMIT:{limit:async()=>({success:true})}
 }
-const token = await sign()
+function form(path='/login',fields={username:owner,password},headers={}) {
+  return new Request(origin+path,{method:'POST',headers:{Origin:origin,...headers},body:new URLSearchParams(fields)})
+}
+const loggedIn = await createWorker().fetch(form(),auth)
+const token = loggedIn.headers.get('set-cookie').split(';')[0]
 const payload = { provider: 'DeepSeek', model, prompt: 'Synthetic test' }
 const ok = [ {choices:[{delta:{content:'Hi',reasoning_content:'hidden'}}]},
   {choices:[{delta:{content:' 🌅'},finish_reason:'stop'}]}, '[DONE]' ]
@@ -34,53 +29,79 @@ function stream(events) {
 function setup(mock=()=>stream(ok)) {
   const calls = []
   const worker = createWorker(async req=>{
-    if (typeof req==='string') {
-      assert.equal(req,'https://'+team+'/cdn-cgi/access/certs')
-      return Response.json({keys:[jwk]})
-    }
     calls.push(req)
     return mock(req)
   })
   const env = {
-    ACCESS_TEAM_DOMAIN:team, ACCESS_AUD:aud, OWNER_EMAIL:owner,
+    ...auth,
     DEEPSEEK_API_KEY:'secret-value', DEEPSEEK_MODEL:model,
     CHAT_LIMIT:{ limit:async()=>({success:true}) },
     ASSETS:{ fetch:async()=>new Response('protected') }
   }
-  const get = (path='/', jwt=token) => worker.fetch(new Request(origin+path,{
-    headers:{'Cf-Access-Jwt-Assertion':jwt,'Cf-Access-Authenticated-User-Email':owner}
+  const get = (path='/', cookie=token) => worker.fetch(new Request(origin+path,{
+    headers:{cookie}
   }),env)
-  const post = (data=payload, headers={}, jwt=token) => worker.fetch(new Request(origin+'/api/chat',{
+  const post = (data=payload, headers={}, cookie=token) => worker.fetch(new Request(origin+'/api/chat',{
     method:'POST',body:typeof data==='string'?data:JSON.stringify(data),
-    headers:{'Cf-Access-Jwt-Assertion':jwt,'Content-Type':'application/json',Origin:origin,'X-Agent-OS':'reviewed',...headers}
+    headers:{cookie,'Content-Type':'application/json',Origin:origin,'X-Agent-OS':'reviewed',...headers}
   }),env)
   return {get,post,env,calls}
 }
 
-test('static assets and API require verified owner identity',async()=>{
+test('anonymous users see only login, protected requests require a valid session',async()=>{
   const {get,post,env,calls}=setup()
-  for(const path of ['/','/app.js','/api/session','/api/chat']) assert.equal((await get(path,'')).status,401)
-  for(const claims of [{iss:'https://other.invalid'},{aud:'wrong'},{exp:now-1},{nbf:now+300},{exp:null},{sub:''}]){
-    assert.equal((await post(payload,{},await sign(claims))).status,401)
-  }
-  assert.equal((await get('/',await sign({email:'other@example.invalid'}))).status,403)
-  assert.equal((await get('/','bad.token.format')).status,401)
-  assert.equal((await get('/',await sign({},{kid:'other'}))).status,401)
-  assert.equal((await get('/',await sign({},{alg:'none'}))).status,401)
-  assert.equal((await get('/',token.slice(0,-8)+'xxxxxxxx')).status,401)
+  assert.equal((await get('/','')).headers.get('location'),'/login')
+  const login=await get('/login','')
+  assert.match(await login.text(),/current-password/)
+  assert.match(login.headers.get('cache-control'),/no-store/)
+  for(const path of ['/app.js','/api/session','/api/chat']) assert.equal((await get(path,'')).status,401)
+  for(const bad of ['',token+'a',token.replace(/=./,'=0'),token.slice(0,-8)+'xxxxxxxx'])
+    assert.equal((await post(payload,{},bad)).status,401)
   assert.equal(await (await get()).text(),'protected')
-  env.OWNER_EMAIL=''
-  assert.equal((await get()).status,503)
+  for(const key of ['AUTH_USERNAME','AUTH_PASSWORD_HASH','SESSION_SECRET','LOGIN_LIMIT']){
+    const original=env[key]
+    delete env[key]
+    assert.equal((await get()).status,503)
+    env[key]=original
+  }
+  for(const key of ['AUTH_USERNAME','AUTH_PASSWORD_HASH','SESSION_SECRET']){
+    const original=env[key]
+    env[key]=randomBytes(32).toString('hex')
+    assert.equal((await get('/api/session')).status,401)
+    env[key]=original
+  }
   assert.equal(calls.length,0)
 })
 
-test('key service failure denies access and can recover',async()=>{
-  let attempts=0
-  const worker=createWorker(async()=>++attempts===1?new Response('',{status:503}):Response.json({keys:[jwk]}))
-  const req=new Request(origin,{headers:{'Cf-Access-Jwt-Assertion':token}})
+test('login and logout are same-origin POSTs with secure cookies',async()=>{
   const {env}=setup()
-  for(const status of [503,200,200]) assert.equal((await worker.fetch(req,env)).status,status)
-  assert.equal(attempts,2)
+  const worker=createWorker()
+  assert.equal(loggedIn.status,303)
+  assert.match(loggedIn.headers.get('set-cookie'),/^__Host-agent-os=.*; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800$/)
+  for(const path of ['/login','/api/logout']){
+    const cross=form(path,{}, {Origin:'https://wrong.invalid'})
+    assert.equal((await worker.fetch(cross,env)).status,403)
+  }
+  const logout=await worker.fetch(form('/api/logout'),env)
+  assert.equal(logout.status,204)
+  assert.match(logout.headers.get('set-cookie'),/^__Host-agent-os=; .*Max-Age=0$/)
+  assert.equal((await worker.fetch(new Request(origin+'/api/logout'),env)).status,405)
+  for(const fields of [{username:'other',password},{username:owner,password:'0'.repeat(64)},{}]){
+    const res=await worker.fetch(form('/login',fields),env)
+    assert.equal(res.status,401)
+    assert.equal(res.headers.get('set-cookie'),null)
+  }
+  assert.equal((await worker.fetch(form('/login',{password:'a'.repeat(3000)}),env)).status,400)
+  env.LOGIN_LIMIT={limit:async()=>({success:false})}
+  assert.equal((await worker.fetch(form(),env)).status,429)
+})
+
+test('sessions expire after eight hours and cannot cross origins',async t=>{
+  const {get,env}=setup()
+  const other=new Request('https://other.invalid/api/session',{headers:{cookie:token}})
+  assert.equal((await createWorker().fetch(other,env)).status,401)
+  t.mock.method(Date,'now',()=>Number(token.split('=')[1].split('.')[0]))
+  assert.equal((await get('/api/session')).status,401)
 })
 
 test('session exposes configured model only and disallows unlisted assets',async()=>{
@@ -88,7 +109,7 @@ test('session exposes configured model only and disallows unlisted assets',async
   env.XAI_API_KEY='another-secret'
   const response=await get('/api/session')
   assert.match(response.headers.get('cache-control'),/no-store/)
-  assert.deepEqual(await response.json(),{email:owner,providers:[{provider:'DeepSeek',model}]})
+  assert.deepEqual(await response.json(),{username:owner,providers:[{provider:'DeepSeek',model}]})
   for(const path of ['/AGENTS.md','/Agent-OS-Private.json','/api/unknown']) assert.equal((await get(path)).status,404)
   assert.equal((await get('/api/chat')).status,405)
 })
@@ -164,6 +185,7 @@ test('configuration sends every asset through authentication and keeps private f
   const cfg=JSON.parse(await fs.readFile(new URL('../../wrangler.jsonc',import.meta.url),'utf8'))
   assert.deepEqual(cfg.assets,{directory:'./web/public',binding:'ASSETS',run_worker_first:true})
   assert.equal(cfg.preview_urls,false)
+  assert.equal(cfg.ratelimits[1].name,'LOGIN_LIMIT')
   assert.equal(cfg.ratelimits[0].name,'CHAT_LIMIT')
   assert.deepEqual((await fs.readdir(new URL('../public/',import.meta.url))).sort(),['_headers','app.js','index.html'])
 })

@@ -1,4 +1,4 @@
-import { accessVerifier } from './access.mjs'
+import { authenticated, authRoute, ready } from './auth.mjs'
 import { configured, upstream, chatStream } from './providers.mjs'
 
 const security = {
@@ -12,16 +12,16 @@ const security = {
 const json = (value, status = 200) => Response.json(value, { status, headers: security })
 const fail = (status, error) => json({ error }, status)
 
-async function readInput(request) {
+async function readBody(request, limit) {
   const reader = request.body?.getReader()
   if (!reader) return null
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let size = 0, text = ''
   while (true) {
     const { done, value } = await reader.read()
-    if (done) return JSON.parse(text + decoder.decode())
+    if (done) return text + decoder.decode()
     size += value.byteLength
-    if (size > 65536) {
+    if (size > limit) {
       reader.cancel().catch(() => {})
       throw new RangeError()
     }
@@ -36,7 +36,7 @@ async function chat(request, env, routes, send) {
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
     return fail(415, 'Expected JSON.')
   let input
-  try { input = await readInput(request) }
+  try { input = JSON.parse(await readBody(request, 65536)) }
   catch (err) {
     return err instanceof RangeError ? fail(413, 'Shorten the prompt or start a new chat.') : fail(400, 'Invalid request.')
   }
@@ -68,21 +68,23 @@ async function chat(request, env, routes, send) {
 }
 
 export function createWorker(send) {
-  const verify = accessVerifier(send)
   return {
     async fetch(request, env) {
       try {
-        const { status, email } = await verify(request, env)
-        if (status !== 200) return fail(status, {
-          401: 'Sign in through Cloudflare Access.',
-          403: 'Account not authorized.',
-          503: 'Cloudflare Access verification unavailable.'
-        }[status])
-        const { pathname } = new URL(request.url)
+        const { pathname, protocol } = new URL(request.url)
+        if (protocol !== 'https:') return fail(403, 'HTTPS required.')
+        if (!ready(env)) return fail(503, 'Authentication unavailable.')
+        if (pathname === '/login' || pathname === '/api/logout')
+          return await authRoute(request, env, security, readBody)
+        if (!await authenticated(request, env)) {
+          if (request.method === 'GET' && ['/', '/index.html'].includes(pathname))
+            return new Response(null, {status:303, headers:{...security, location:'/login'}})
+          return fail(401, 'Sign in required.')
+        }
         if (pathname === '/api/chat') return await chat(request, env, configured(env), send)
         if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'Method not allowed.')
         if (pathname === '/api/session') {
-          return json({ email, providers: configured(env).map(({ provider, model }) => ({ provider, model })) })
+          return json({ username: env.AUTH_USERNAME, providers: configured(env).map(({ provider, model }) => ({ provider, model })) })
         }
         if (!['/', '/index.html', '/app.js'].includes(pathname)) return fail(404, 'Not found.')
         const asset = await env.ASSETS.fetch(request)
