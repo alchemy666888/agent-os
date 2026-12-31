@@ -2,7 +2,7 @@
   "name": "agent-os-web",
   "private": true,
   "scripts": {
-    "test": "node --check web/public/app.js && node --test web/tests/*.test.mjs && wrangler deploy --dry-run"
+    "test": "npm audit --include=dev --audit-level=high && node --check web/public/app.js && node --test web/tests/*.test.mjs && wrangler deploy --dry-run"
   },
   "devDependencies": {
     "miniflare": "5.20261217.1",
