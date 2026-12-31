@@ -1,5 +1,7 @@
 # Deploy the web pilot from GitHub
 
+For the authenticated Worker use the [Worker deployment guide](cloudflare-worker.md). The instructions below apply only to the manual static pilot.
+
 Only `web/public` is deployable. It contains index.html, app.js and _headers. The repository root includes private documents. Never choose it as the output directory. The pilot has no backend, external inference or API credentials. Conversations stay in the tab until reload. Clipboard copies and exported transcripts may persist.
 
 ## Cloudflare Pages

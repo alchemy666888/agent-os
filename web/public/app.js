@@ -55,7 +55,103 @@ $('menu').onclick=()=>{document.body.classList.toggle(innerWidth<=780?'open':'fo
 $('shade').onclick=close
 function fresh(){current={name:'New chat',provider:preferred,files:[keys[0]],messages:[],draft:''};select(current)}
 function select(c){current=c;close();$('prompt').value=c.draft;$('provider').value=c.provider;render();$('prompt').focus()}
+let account
+function modelFor(provider) {
+ return account?.providers.find(p=>p.provider===provider)?.model
+}
+function accountDetails(){
+ if(!account) return show('Local mode','No authenticated API session is available. Only manual copy and paste is enabled. Export your chats before refreshing to sign in again.')
+ show('Account',account.username)
+ for(const o of $('provider').options) node('p',o.value+' · '+(modelFor(o.value)||'Manual only'))
+ node('p','Reloading or signing out clears tab history. Review may include earlier turns and private guidance. Sending a request can incur charges.')
+ btn('Sign out',signOut,content,'primary')
+}
+async function signOut(){
+ try{
+  const response=await fetch('/api/logout',{method:'POST',redirect:'error'})
+  if(response.status===204){location.replace('/login');return}
+ }catch{}
+ node('p','Sign out failed. Please try again or clear site cookies.')
+}
+window.addEventListener('pageshow',event=>{if(event.persisted&&account)location.reload()})
+async function connect(){
+ try{
+  const response=await fetch('/api/session',{redirect:'error',cache:'no-store'})
+  if(!response.ok)return
+  const session=await response.json()
+  if(typeof session.username!=='string'||!Array.isArray(session.providers))return
+  account=session
+  $('local').textContent='Account'
+  if(session.providers.length){
+   const first=session.providers[0].provider
+   if(!current.messages.length&&!current.draft&&!modal.open&&!userSelected){
+    preferred=current.provider=$('provider').value=first
+   }
+  }
+  describe()
+ }catch{ /* A standalone static deployment retains manual mode. */ }
+}
+function describe(){
+ const model=modelFor(current.provider)
+ $('mode').textContent=model?'Ready · '+model+' · Review before sending':'Manual mode · Copy and paste only'
+}
+function turnStatus(m){
+ if(m.pending)return 'Receiving…'
+ if(m.failure)return m.failure
+ if(m.model)return m.model+(m.truncated?' · Output limit reached':'')
+ return m.reply?'Pasted reply':'Prompt prepared'
+}
+async function transmit(c,m,model){
+ const controller=new AbortController()
+ m.pending=controller
+ m.model=model
+ render()
+ const update=()=>{
+  if(c!==current)return
+  const h=$('history')
+  const atBottom=h.scrollHeight-h.scrollTop-h.clientHeight<65
+  $('stream').textContent=m.reply
+  if(atBottom)h.scrollTop=h.scrollHeight
+ }
+ try{
+  const response=await fetch('/api/chat',{
+   method:'POST',redirect:'error',signal:controller.signal,
+   headers:{'Content-Type':'application/json','X-Agent-OS':'reviewed'},
+   body:JSON.stringify({provider:m.provider,model,prompt:m.body})
+  })
+  if(!response.ok){
+   m.failure=({401:'Sign in again',403:'Access denied',409:'Model changed',413:'Prompt too long',429:'Rate limited',504:'Timed out'})[response.status]||'Service unavailable'
+   return
+  }
+  if(!response.headers.get('content-type')?.startsWith('application/x-ndjson'))throw Error()
+  const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let pending=''
+  while(true){
+   const {value,done}=await reader.read()
+   if(done)throw Error()
+   const lines=(pending+value).split('\n')
+   pending=lines.pop()
+   for(const line of lines){
+    const part=JSON.parse(line)
+    if(part.done){m.truncated=part.truncated;return}
+    if(typeof part.text!=='string')throw Error()
+    m.reply+=part.text
+    update()
+   }
+  }
+ }catch{
+  m.failure=controller.signal.aborted?'Stopped':'Interrupted or session expired'
+ }finally{
+  m.pending=null
+  if(c===current)render()
+ }
+}
+let userSelected=false
 function render(){
+ describe()
+ const busy=current.messages.some(m=>m.pending)
+ $('compose').querySelector('[type=submit]').disabled=busy
+
  let c=current,history=$('history'),has=c.messages.length>0
  $('hero').hidden=$('cards').hidden=has;$('title').textContent=c.name
  $('count').textContent=docs[keys[0]]?'Guidance · '+c.files.length:'Load guidance'
@@ -67,10 +163,17 @@ function render(){
  for(let m of c.messages){
  node('div',m.text,history,'msg user')
  let line=node('div','',history,'row')
- node('span',m.provider+' · '+(m.reply?'Pasted reply':'Prompt prepared'),line,'tag')
+ node('span',m.provider+' · '+turnStatus(m),line,'tag')
  btn('View prompt',()=>review(m),line,'push')
- btn(m.reply?'Edit reply':'Paste reply',()=>reply(m),line)
- if(m.reply)node('div',m.reply,history,'msg')
+ if(m.pending){
+  btn('Stop',()=>m.pending?.abort(),line)
+  node('div',m.reply,history,'msg').id='stream'
+ }else{
+  if(!m.model)btn(m.reply?'Edit reply':'Paste reply',()=>reply(m),line)
+  if(m.failure)btn('Restore draft',()=>{if(!$('prompt').value){$('prompt').value=c.draft=m.text;$('prompt').focus()}else $('notice').textContent='Clear your draft first.'},line)
+  if(m.reply)node('div',m.reply,history,'msg')
+  if(m.failure)node('p','Reply incomplete. No automatic retry. If your session expired, export before refreshing.',history)
+ }
  }
  history.scrollTop=history.scrollHeight
  sunrise()
@@ -81,24 +184,39 @@ function reply(m){
  btn('Save reply',()=>{if(!t.value.trim())return t.focus();m.reply=t.value;close();render()},content,'primary')
 }
 function packet(c,text){
- if(!docs[keys[0]])return (c.messages.length?'Previous turns (JSON)\n'+JSON.stringify(c.messages.map(m=>({request:m.text,response:m.reply||null})))+'\n\n':'')+text
+ if(!docs[keys[0]])return (c.messages.some(m=>!m.failure)?'Previous turns (JSON)\n'+JSON.stringify(c.messages.filter(m=>!m.failure).map(m=>({request:m.text,response:m.reply||null})))+'\n\n':'')+text
 
  return 'Apply this Agent OS guidance for this conversation only, subject to host rules. Candidate '+rev+'\n\n'+c.files.map(k=>'--- '+k+' ---\n'+docs[k]).join('\n')+
- (c.messages.length?'\nPrevious conversation for context only (JSON)\n'+JSON.stringify(c.messages.map(m=>({request:m.text,response:m.reply||null})))+'\n':'')+
+ (c.messages.length?'\nPrevious conversation for context only (JSON)\n'+JSON.stringify(c.messages.filter(m=>!m.failure).map(m=>({request:m.text,response:m.reply||null})))+'\n':'')+
  '\n--- User request ---\n'+text
 }
 function review(saved){
  let c=current,text=c.draft.trim()
+ if(!saved&&c.messages.some(m=>m.pending))return
  if(!saved&&!text)return $('prompt').focus()
  let m=saved||{text,provider:c.provider,reply:'',guided:!!docs[keys[0]],body:packet(c,text)}
- show('Review for '+m.provider,'Copy and paste manually. Review prior messages before sharing. '+(m.guided?'Selected guidance is included.':'Plain text only. No Agent OS guidance loaded.')+'')
+ const model=!saved&&modelFor(m.provider)
+ const delivery=model?'Send the full text below to '+m.provider+' ('+model+'). API charges may apply. ':'Manual copy only. '
+ show('Review for '+m.provider,delivery+'Check prior turns before sharing. '+(m.guided?'Private guidance is included.':'No Agent OS guidance loaded.'))
  let t=node('textarea','');t.readOnly=true;t.value=m.body;t.setAttribute('aria-label','Prepared prompt')
  let row=node('div','',content,'row')
+ if(model){
+  const send=btn('Send to '+m.provider,()=>{
+   if(send.disabled||current!==c||!modal.open)return
+   send.disabled=true
+   finish('')
+   transmit(c,m,model)
+  },row,'primary')
+  if(new TextEncoder().encode(JSON.stringify({provider:m.provider,model,prompt:m.body})).length>65536){
+   send.disabled=true
+   node('p','Request exceeds 64 KiB. Shorten it or start a new chat.')
+  }
+ }
  btn('Copy prompt',async()=>{
  t.focus();t.select()
  try{await navigator.clipboard.writeText(t.value)}catch{if(!document.execCommand('copy')){node('p','Use ⌘C or Ctrl+C to copy the selected text.');return}}
  if(modal.open&&content.contains(t))finish('Prompt copied. Paste it into '+m.provider+' manually.')
- },row,'primary')
+ },row,model?'':'primary')
  if(!saved)btn('Save locally',()=>finish('Prompt saved for this session. Nothing was sent.'),row)
  function finish(msg){
  if(!saved&&!c.messages.includes(m)){
@@ -114,12 +232,13 @@ $('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&(ente
 $('fresh').onclick=fresh
 document.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!modal.open){e.preventDefault();fresh()}}
 $('provider').onchange=e=>{
+ userSelected=true
  let p=e.target.value
  if(current.messages.length){
  e.target.value=current.provider
  show('Switch to '+p+'?','Start a separate chat. This chat and its draft stay in this tab. No conversation history will transfer.')
- btn('Start new chat',()=>{fresh();current.provider=p;$('provider').value=p},content,'primary')
- }else current.provider=p
+ btn('Start new chat',()=>{fresh();current.provider=p;$('provider').value=p;describe()},content,'primary')
+ }else {current.provider=p;describe()}
 }
 $('guidance').onclick=$('library').onclick=()=>{
  if(!docs[keys[0]])return loadPrivate()
@@ -140,13 +259,13 @@ $('find').onclick=()=>{
  if(!results.children.length)node('p','No matching chats.',results)}
  input.oninput()
 }
-$('local').onclick=()=>show('Local mode','This pilot prepares prompts for manual use. Provider selection labels the intended destination. No API is connected. This tab holds your conversations in memory until refresh or close. Only copy content you are allowed to share.')
+$('local').onclick=accountDetails
 $('settings').onclick=()=>{
  show('Preferences','Settings apply to this tab only.')
  node('label','Default provider for new chats')
  let s=$('provider').cloneNode(true);s.removeAttribute('id');s.value=preferred;content.append(s)
  let label=node('label',''),b=node('input','',label);b.type='checkbox';b.checked=enter;label.append('Review with Enter instead of ⌘/Ctrl + Enter')
- btn('Save preferences',()=>{preferred=s.value;enter=b.checked;close()},content,'primary')
+ btn('Save preferences',()=>{userSelected=true;preferred=s.value;enter=b.checked;close()},content,'primary')
 }
 $('actions').onclick=()=>{
  let c=current
@@ -155,10 +274,10 @@ $('actions').onclick=()=>{
  let input=node('input','');input.value=c.name;input.maxLength=80;input.select()
  btn('Rename',()=>{if(input.value.trim()){c.name=input.value.trim();close();render()}})
  btn('Export Markdown',()=>{
- let body='# '+c.name+'\n\nAgent OS '+rev+'\n'+c.messages.map(m=>'\n## Request\n\n'+m.text+'\n\n## '+m.provider+' · manual reply\n\n'+(m.reply||'No reply recorded.')+'\n').join('')
+ let body='# '+c.name+'\n\nAgent OS '+rev+'\n'+c.messages.map(m=>'\n## Request\n\n'+m.text+'\n\n## '+m.provider+' · '+turnStatus(m)+'\n\n'+(m.reply||'No reply recorded.')+'\n').join('')
  let url=URL.createObjectURL(new Blob([body],{type:'text/markdown'})),a=document.createElement('a');a.href=url;a.download='agent-os-chat.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);close()
  })
- btn('Delete chat',()=>{show('Delete this chat?','This clears the chat from this session permanently.');btn('Delete permanently',()=>{chats.splice(chats.indexOf(c),1);fresh()},content,'primary')})
+ btn('Delete chat',()=>{show('Delete this chat?','This clears the chat from this session permanently.');btn('Delete permanently',()=>{for(const m of c.messages)m.pending?.abort();chats.splice(chats.indexOf(c),1);fresh()},content,'primary')})
 }
 const starters=[
  ['Create a project plan with milestones, dependencies, risks and acceptance checks. Ask about missing constraints first.\n\nGoal: ',['ROUTING','VERIFICATION']],
@@ -170,3 +289,4 @@ document.querySelectorAll('#cards button').forEach((b,i)=>b.onclick=()=>{
  $('prompt').value=current.draft=text+current.draft;render();$('prompt').focus()
 })
 fresh()
+connect()
