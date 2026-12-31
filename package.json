@@ -1,0 +1,11 @@
+{
+  "name": "agent-os-web",
+  "private": true,
+  "scripts": {
+    "test": "node --check web/public/app.js && node --test web/tests/*.test.mjs && wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261217.1",
+    "wrangler": "4.177.0"
+  }
+}
