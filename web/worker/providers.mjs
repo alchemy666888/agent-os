@@ -5,7 +5,8 @@ const routes = [
   ['xAI', 'XAI', 'https://api.x.ai/v1/chat/completions']
 ]
 
-const flash = 'deepseek-v4-flash'
+const flash = 'deepseek-flash'
+export const canonicalModel = id => id === 'deepseek-v4-flash' ? flash : id
 const pro = 'deepseek-v4-pro'
 const v4 = new Set([flash, pro])
 
@@ -15,7 +16,7 @@ export function configured(env, enabled = ['DeepSeek']) {
     const key = env[prefix + '_API_KEY']?.trim()
     const model = env[prefix + '_MODEL']?.trim()
     if (!key || !model || !/^[a-zA-Z0-9._:-]{1,128}$/.test(model)) return []
-    if (provider !== 'DeepSeek' || !v4.has(model)) return [{ provider, url, key, model }]
+    if (provider !== 'DeepSeek' || !v4.has(canonicalModel(model))) return [{ provider, url, key, model }]
     return [flash, pro].map(id => ({ provider, url, key, model:id, thinkingSupported:true }))
   })
 }

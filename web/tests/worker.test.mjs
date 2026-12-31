@@ -54,7 +54,7 @@ test('anonymous users see only login, protected requests require a valid session
   const login=await get('/login','')
   assert.match(await login.text(),/current-password/)
   assert.match(login.headers.get('cache-control'),/no-store/)
-  for(const path of ['/app.js','/api/session','/api/chat']) assert.equal((await get(path,'')).status,401)
+  for(const path of ['/app.js','/pricing.js','/api/session','/api/chat']) assert.equal((await get(path,'')).status,401)
   for(const bad of ['',token+'a',token.replace(/=./,'=0'),token.slice(0,-8)+'xxxxxxxx'])
     assert.equal((await post(payload,{},bad)).status,401)
   assert.equal(await (await get()).text(),'protected')
@@ -197,12 +197,12 @@ test('configuration sends every asset through authentication and keeps private f
   assert.equal(cfg.preview_urls,false)
   assert.equal(cfg.ratelimits[1].name,'LOGIN_LIMIT')
   assert.equal(cfg.ratelimits[0].name,'CHAT_LIMIT')
-  assert.deepEqual((await fs.readdir(new URL('../public/',import.meta.url))).sort(),['_headers','app.js','index.html'])
+  assert.deepEqual((await fs.readdir(new URL('../public/',import.meta.url))).sort(),['_headers','app.js','index.html','pricing.js'])
 })
 
 test('V4 choices, thinking toggle, usage request and allowlist are server-controlled',async()=>{
   const {post,get,env,calls}=setup()
-  const flash='deepseek-v4-flash',pro='deepseek-v4-pro'
+  const flash='deepseek-flash',pro='deepseek-v4-pro'
   assert.equal((await post({...payload,thinking:true})).status,400)
   env.DEEPSEEK_MODEL=flash
   env.XAI_MODEL=model
@@ -254,4 +254,17 @@ test('thinking-only truncation produces a safe error and no reasoning text',asyn
   const body=await res.text()
   assert.match(body,/Output limit reached/)
   assert.doesNotMatch(body,/hidden/)
+})
+
+test('legacy Flash configuration and open tabs dispatch the canonical model',async()=>{
+  const {post,get,env,calls}=setup()
+  env.DEEPSEEK_MODEL='deepseek-v4-flash'
+  const session=await (await get('/api/session')).json()
+  assert.deepEqual(session.providers.map(p=>p.model),['deepseek-flash','deepseek-v4-pro'])
+  for(const model of ['deepseek-v4-flash','deepseek-flash']){
+    const response=await post({...payload,model})
+    assert.equal(response.status,200)
+    await response.text()
+    assert.equal((await calls.at(-1).json()).model,'deepseek-flash')
+  }
 })

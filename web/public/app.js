@@ -1,3 +1,4 @@
+import {peakRates, quote} from './pricing.js'
 
 const docs={},rev='da1bb2542a2def4efb75cd9c70cc9589157f0724'
 const $=id=>document.getElementById(id)
@@ -47,7 +48,7 @@ window.addEventListener('resize',sunrise)
 const chats=[],keys=["AGENTS.md", "protocols/IMPROVEMENT.md", "protocols/MEMORY.md", "protocols/ROUTING.md", "protocols/VERIFICATION.md"],modal=$('modal'),content=$('content')
 let current,preferred='',enter=false
 const rates=new Map()
-const labels=new Map([['deepseek-v4-flash','DeepSeek V4 Flash'],['deepseek-v4-pro','DeepSeek V4 Pro']])
+const labels=new Map([['deepseek-flash','DeepSeek V4.1 Flash'],['deepseek-v4-pro','DeepSeek V4 Pro']])
 const modelLabel=id=>labels.get(id)||id
 const storageKey='agent-os.deepseek.preferences.v1'
 function node(tag,text,parent=content,cls=''){let n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n}
@@ -67,9 +68,10 @@ function loadModels(){
  picker.replaceChildren()
  let prefs
  try{prefs=JSON.parse(localStorage.getItem(storageKey))}catch{}
+ if(prefs?.model==='deepseek-v4-flash')prefs.model='deepseek-flash'
  for(const {model} of models){
   picker.add(new Option(modelLabel(model),model))
-  const values=prefs?.rates?.[model]
+  const values=prefs?.rates?.[model]??(model==='deepseek-flash'?prefs?.rates?.['deepseek-v4-flash']:undefined)
   if(validRates(values))rates.set(model,values)
  }
  preferred=models.some(p=>p.model===prefs?.model)?prefs.model:models[0].model
@@ -79,26 +81,19 @@ function loadModels(){
 function validRates(values){
  return Array.isArray(values)&&values.length===3&&values.every(n=>Number.isFinite(n)&&n>=0&&n<=1000000)
 }
-function estimate(m){
- const u=m.usage, price=rates.get(m.model)
- if(!u||!price)return
- const [input,cached,output]=price
- if(u.cached==null&&input!==cached)return
- const hits=u.cached??0
- return ((u.input-hits)*input+hits*cached+u.output*output)/1e6
-}
+function pricing(m){return quote(m,rates.get(m.model))}
 function costText(value){
  return value>0&&value<0.000001?'<$0.000001':'$'+value.toFixed(6)
 }
 function usageText(m){
  if(!m.usage)return 'Usage unavailable'
- const cost=estimate(m)
- return m.usage.input+' in · '+m.usage.output+' out · '+(cost==null?'Cost unavailable':'Est. '+costText(cost))
+ const {cost,label}=pricing(m)
+ return m.usage.input+' in · '+m.usage.output+' out · '+label+' · '+(cost==null?'Cost unavailable':'Est. '+costText(cost))
 }
 function chatTotal(){
  const turns=current.messages.filter(m=>m.model&&!m.pending)
  if(!turns.length)return ''
- const priced=turns.map(estimate).filter(Number.isFinite)
+ const priced=turns.map(m=>pricing(m).cost).filter(Number.isFinite)
  const tokens=turns.reduce((sum,m)=>sum+(m.usage?m.usage.input+m.usage.output:0),0)
  if(!turns.some(m=>m.usage))return ''
  return ' · '+tokens.toLocaleString()+' reported tokens'+(priced.length?' · Est. '+costText(priced.reduce((a,b)=>a+b,0))+(priced.length<turns.length?' (partial)':''):'')
@@ -165,6 +160,7 @@ async function transmit(c,m,model){
   if(atBottom)h.scrollTop=h.scrollHeight
  }
  try{
+  m.sentAt=Date.now()
   const response=await fetch('/api/chat',{
    method:'POST',redirect:'error',signal:controller.signal,
    headers:{'Content-Type':'application/json','X-Agent-OS':'reviewed'},
@@ -254,6 +250,7 @@ function review(saved){
  let delivery='Manual copy only. '
  if(saved&&m.model)delivery=m.model+mode+'. '
  if(model)delivery='Send the full text below to '+model+mode+'. API charges may apply. '
+ if(model)delivery+='Current pricing · '+pricing({model,sentAt:Date.now()}).label+'. Final estimate uses send time. '
  show('Review for '+m.provider,delivery+'Check prior turns before sharing. '+(m.guided?'Private guidance is included.':'No Agent OS guidance loaded.'))
  let t=node('textarea','');t.readOnly=true;t.value=m.body;t.setAttribute('aria-label','Prepared prompt')
  let row=node('div','',content,'row')
@@ -328,14 +325,20 @@ $('settings').onclick=()=>{
   picker.setAttribute('aria-label','Default model for new chats')
   picker.value=preferred
   label.append(picker)
-  node('p','Optional USD prices per million tokens. Use your current DeepSeek rates. Changes recalculate estimates in this tab. Leave all three fields blank to clear a model’s prices.')
+  node('p','USD per million tokens. Leave a row blank for automatic pricing. Enter all three values for fixed rates at all hours. Changes recalculate this tab’s estimates using original send times.')
+  if([...picker.options].some(o=>peakRates.has(o.value))){
+   node('p','Peak hours are 01–04 and 06–10 UTC on weekdays. Off-peak is half price, including weekends and Chinese holidays. Calendar covers 2026–27.')
+  }
   for(const option of picker.options){
    node('strong',option.text)
+   const defaults=peakRates.get(option.value)
+   node('small',defaults?' · Automatic peak rates shown in empty fields':' · Manual rates only')
    const group=node('div','',content,'rates')
    fields.set(option.value,['Input (miss)','Input (hit)','Output'].map((name,i)=>{
     const label=node('label',name,group)
     const input=node('input','',label)
     input.type='number';input.min='0';input.max='1000000';input.step='any'
+    if(defaults)input.placeholder=String(defaults[i])
     input.value=rates.get(option.value)?.[i]??''
     return input
    }))

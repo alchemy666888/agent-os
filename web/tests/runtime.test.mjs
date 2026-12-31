@@ -6,7 +6,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 
 const config = JSON.parse(await readFile('wrangler.jsonc', 'utf8'))
 const origin = 'https://workspace.invalid'
-const model = 'deepseek-v4-flash'
+const model = 'deepseek-flash'
 const deepseekURL = 'https://api.deepseek.com/chat/completions'
 
 test('workerd authenticates, only permits DeepSeek models and blocks redirects', {timeout: 30000}, async t => {
@@ -21,6 +21,7 @@ test('workerd authenticates, only permits DeepSeek models and blocks redirects',
     bindings[prefix + '_API_KEY'] = 'dummy-' + prefix
   }
 
+  bindings.DEEPSEEK_MODEL = 'deepseek-v4-flash' // existing deployments
   const calls = []
   let redirect = false
   const worker = new Miniflare(convertV4MiniflareOptions({
